@@ -4,7 +4,7 @@ use std::io;
 use std::time::{Duration, Instant};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
-use sysinfo::{Networks, ProcessRefreshKind, ProcessesToUpdate, System, Users};
+use sysinfo::{Networks, Pid, ProcessRefreshKind, ProcessesToUpdate, System, Users};
 use syntect::highlighting::ThemeSet;
 use ratatui::prelude::Color;
 use crate::ui::ui;
@@ -35,6 +35,8 @@ pub struct App {
     pub notification_time: Option<Instant>,
     pub update_rx: Option<Receiver<String>>,
     pub update_version: Option<String>,
+    pub selected_pid: Option<(Pid, String)>,
+    pub kill_target: Option<(Pid, String)>,
 }
 
 impl App {
@@ -82,15 +84,36 @@ impl App {
             }
         };
 
+        // let (update_tx, update_rx) = mpsc::channel();
+        // thread::spawn(move || {
+        //     let current_version = env!("CARGO_PKG_VERSION");
+        //     if let Ok(resp) = ureq::get("https://api.github.com/repos/mabognar/xtop/releases/latest")
+        //         .set("User-Agent", "xtop-update-checker")
+        //         .timeout(Duration::from_secs(3))
+        //         .call()
+        //     {
+        //         if let Ok(json) = resp.into_json::<serde_json::Value>() {
+        //             if let Some(tag) = json["tag_name"].as_str() {
+        //                 let latest_version = tag.trim_start_matches('v');
+        //                 if latest_version != current_version {
+        //                     let _ = update_tx.send(latest_version.to_string());
+        //                 }
+        //             }
+        //         }
+        //     }
+        // });
+
         let (update_tx, update_rx) = mpsc::channel();
         thread::spawn(move || {
             let current_version = env!("CARGO_PKG_VERSION");
-            if let Ok(resp) = ureq::get("https://api.github.com/repos/mabognar/xtop/releases/latest")
-                .set("User-Agent", "xtop-update-checker")
-                .timeout(Duration::from_secs(3))
+            if let Ok(mut resp) = ureq::get("https://api.github.com/repos/mabognar/xtop/releases/latest")
+                .header("User-Agent", "xtop-update-checker")
+                .config()
+                .timeout_global(Some(Duration::from_secs(3)))
+                .build()
                 .call()
             {
-                if let Ok(json) = resp.into_json::<serde_json::Value>() {
+                if let Ok(json) = resp.body_mut().read_json::<serde_json::Value>() {
                     if let Some(tag) = json["tag_name"].as_str() {
                         let latest_version = tag.trim_start_matches('v');
                         if latest_version != current_version {
@@ -132,6 +155,8 @@ impl App {
             notification_time: None,
             update_rx: Some(update_rx),
             update_version: None,
+            selected_pid: None,
+            kill_target: None,
         }
     }
 
@@ -159,17 +184,17 @@ pub fn main_loop<B: Backend>(terminal: &mut Terminal<B>, app: &mut App) -> io::R
     let mut last_refresh = Instant::now() - Duration::from_millis(app.update_freq);
 
     loop {
+        if let Some(ref rx) = app.update_rx {
+            if let Ok(new_ver) = rx.try_recv() {
+                app.update_version = Some(new_ver.clone());
+                app.show_notification(format!("Press u to update to {}", new_ver));
+                app.update_rx = None;
+            }
+        }
+
         if last_refresh.elapsed() >= Duration::from_millis(app.update_freq) {
             app.s.refresh_cpu_usage();
             app.s.refresh_memory();
-            // app.s.refresh_processes_specifics(
-            //     ProcessesToUpdate::All,
-            //     true,
-            //     ProcessRefreshKind::nothing()
-            //         .with_cpu()
-            //         .with_memory()
-            //         .without_tasks(),
-            // );
             app.s.refresh_processes_specifics(
                 ProcessesToUpdate::All,
                 true,
@@ -191,6 +216,30 @@ pub fn main_loop<B: Backend>(terminal: &mut Terminal<B>, app: &mut App) -> io::R
             if event::poll(Duration::from_millis(app.update_freq))? {
                 if let Event::Key(key) = event::read()? {
                     if key.kind == KeyEventKind::Press {
+                        if let Some((pid, name)) = app.kill_target.take() {
+                            match key.code {
+                                KeyCode::Char('y') | KeyCode::Char('Y') => {
+                                    let killed = app.s.process(pid).map(|p| p.kill()).unwrap_or(false);
+                                    if killed {
+                                        app.show_notification(format!("Killed {} ({})", name, pid));
+                                    } else {
+                                        app.show_notification(format!("Failed to kill {} ({})", name, pid));
+                                    }
+                                }
+                                _ => {
+                                    app.show_notification(String::from("Kill cancelled"));
+                                }
+                            }
+                            continue;
+                        }
+                        if matches!(key.code, KeyCode::Char('k') | KeyCode::Char('K'))
+                            && key.modifiers.contains(crossterm::event::KeyModifiers::CONTROL)
+                        {
+                            if let Some(target) = app.selected_pid.clone() {
+                                app.kill_target = Some(target);
+                            }
+                            continue;
+                        }
                         match app.editing {
                             false => match key.code {
                                 KeyCode::Char('q') => return Ok(()),

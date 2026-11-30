@@ -30,7 +30,7 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
     let c_row_highlight = colors.selected_bg;
     let c_border_search = colors.accent;
     let c_title = colors.title;
-    let c_menu_mut = colors.accent;
+    let c_menu_mut = desaturate(colors.accent, 0.5);
     let c_hot_key = colors.accent;
     let c_table_header = colors.accent;
     let c_popup_border = colors.accent;
@@ -86,7 +86,7 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
         .constraints([
             Constraint::Length(3 * if app.editing { 1 } else { 0 }),
             Constraint::Fill(1),
-            Constraint::Length((app.process_info as u16) * 7),
+            Constraint::Length((app.process_info as u16) * 8),
         ])
         .split(horizontal[1]);
 
@@ -136,7 +136,6 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
         ]));
     }
 
-    // let loadavg = System::load_average();
     let loadavg = System::load_average().unwrap_or(sysinfo::LoadAvg {
         one: 0.0,
         five: 0.0,
@@ -165,7 +164,7 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
                 .border_type(BorderType::Rounded)
                 .title_bottom(
                     Line::from(vec![
-                        Span::styled(" Load Ave: ", Style::default().fg(colors.accent)),
+                        Span::styled(" Load Ave: ", Style::default().fg(c_menu_mut)),
                         Span::styled(
                             format!("{:.2} {:.2} {:.2} ", loadavg.one, loadavg.five, loadavg.fifteen),
                             Style::default().fg(c_menu_mut),
@@ -201,58 +200,44 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
     }
 
 
-    ////////////////////////////////////////////////////////////////////////////////////////
-    // Memory
-    ////////////////////////////////////////////////////////////////////////////////////////
+    // ////////////////////////////////////////////////////////////////////////////////////////
+    // // Memory
+    // ////////////////////////////////////////////////////////////////////////////////////////
+
+    let total_mem = app.s.total_memory();
+    let used_mem = app.s.used_memory();
+    let avail_mem = total_mem.saturating_sub(used_mem);
+    let free_mem = app.s.free_memory();
+    let total_swap = app.s.total_swap();
+    let used_swap = app.s.used_swap();
+
+    const GIB: f64 = 1_073_741_824.0; // 1024^3
 
     let mem_rows = vec![
         Row::new(vec![
             Cell::from("Total: "),
-            Cell::from(
-                Line::from(format!(
-                    "{:.1}",
-                    (app.s.total_memory() as f32) / (1024.0f32.powi(3))
-                ))
-                    .right_aligned(),
-            ),
+            Cell::from(Line::from(format!("{:.1}", total_mem as f64 / GIB)).right_aligned()),
         ]),
         Row::new(vec![
             Cell::from("Used: "),
-            Cell::from(
-                Line::from(format!(
-                    "{:.1}",
-                    (app.s.used_memory() as f32) / (1024.0f32.powi(3))
-                ))
-                    .right_aligned(),
-            ),
+            Cell::from(Line::from(format!("{:.1}", used_mem as f64 / GIB)).right_aligned()),
         ]),
         Row::new(vec![
             Cell::from("Avail: "),
-            Cell::from(
-                Line::from(format!(
-                    "{:.1}",
-                    (app.s.available_memory() as f32) / (1024.0f32.powi(3))
-                ))
-                    .right_aligned(),
-            ),
+            Cell::from(Line::from(format!("{:.1}", avail_mem as f64 / GIB)).right_aligned()),
         ]),
         Row::new(vec![
             Cell::from("Free: "),
-            Cell::from(
-                Line::from(format!(
-                    "{:.1}",
-                    (app.s.free_memory() as f32) / (1024.0f32.powi(3))
-                ))
-                    .right_aligned(),
-            ),
+            Cell::from(Line::from(format!("{:.1}", free_mem as f64 / GIB)).right_aligned()),
         ]),
     ];
 
-    let mut memory_vec = vec![];
-    memory_vec.push(app.s.total_memory() as f64);
-    memory_vec.push(app.s.used_memory() as f64);
-    memory_vec.push(app.s.available_memory() as f64);
-    memory_vec.push(app.s.free_memory() as f64);
+    let memory_vec = vec![
+        total_mem as f64,
+        used_mem as f64,
+        avail_mem as f64,
+        free_mem as f64,
+    ];
 
     let mem_table = Table::new(mem_rows, [Constraint::Length(6), Constraint::Length(5)])
         .block(Block::default().borders(Borders::ALL))
@@ -264,6 +249,16 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
                 .borders(Borders::ALL)
                 .border_style(c_border)
                 .border_type(BorderType::Rounded)
+                .title_bottom(
+                    Line::from(vec![
+                        Span::styled(" Swap (Used/Tot): ", Style::default().fg(c_menu_mut)),
+                        Span::styled(
+                            format!("{:.1}/{:.1} ", used_swap as f64 / GIB, total_swap as f64 / GIB),
+                            Style::default().fg(c_menu_mut),
+                        ),
+                    ])
+                        .right_aligned(),
+                )
                 .bg(c_bg)
                 .fg(c_fg),
         );
@@ -341,7 +336,7 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
                 .fg(c_fg)
                 .title_bottom(
                     Line::from(vec![
-                        Span::styled(" Update (ms):", Style::default().fg(colors.accent)),
+                        Span::styled(" Update (ms):", Style::default().fg(c_menu_mut)),
                         Span::styled(" - ", Style::default().fg(c_hot_key)),
                         Span::styled(
                             format!("{:.0}", app.update_freq),
@@ -387,6 +382,12 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
     if app.reverse {
         process_list.reverse();
     }
+
+    app.selected_pid = app
+        .table_state
+        .selected()
+        .and_then(|idx| process_list.get(idx))
+        .map(|p| (p.pid(), p.name().to_string_lossy().to_string()));
 
     // let uptime_secs: u64 = System::uptime();
     let uptime_secs: u64 = System::uptime().unwrap_or(0);
@@ -463,7 +464,7 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
                     Line::from(vec![
                         Span::styled(
                             if f.area().width >= 70 { " Uptime:" } else { "" },
-                            Style::default().fg(colors.accent),
+                            Style::default().fg(c_menu_mut),
                         ),
                         Span::styled(
                             format!(" {:01}d {:02}:{:02}:{:02} ", d, h, m, s),
@@ -491,60 +492,6 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
         app.process_info = 0;
     }
 
-    // if app.table_state.selected().is_some() && app.process_info == 1 {
-    //     let users = Users::new_with_refreshed_list().ok();
-    //
-    //     let selected_process = app.table_state.selected().unwrap();
-    //     let (hours, minutes, seconds) = s_to_hms(process_list[selected_process].run_time());
-    //
-    //     let pid = process_list[selected_process].pid();
-    //     let user_name = process_list[selected_process]
-    //         .user_id()
-    //         .and_then(|uid| users.as_ref()?.get_user_by_id(uid))
-    //         .map(|user| user.name())
-    //         .unwrap_or("Unknown");
-    //
-    //     let path = match process_list[selected_process].exe() {
-    //         Some(p) => p.to_str().unwrap_or("Unknown"),
-    //         None => "Unknown",
-    //     };
-    //
-    //     let selected_processes_rows = vec![
-    //         Row::new(vec![Cell::from("PID: "), Cell::from(pid.to_string())]),
-    //         Row::new(vec![Cell::from("User Name: "), Cell::from(user_name)]),
-    //         Row::new(vec![Cell::from("Path: "), Cell::from(path)]),
-    //         Row::new(vec![
-    //             Cell::from("Command: "),
-    //             Cell::from(format!("{:?}", process_list[selected_process].cmd())),
-    //         ]),
-    //         Row::new(vec![
-    //             Cell::from("Run Time: "),
-    //             Cell::from(format!("{:?}:{:02}:{:02}", hours, minutes, seconds)),
-    //         ]),
-    //     ];
-    //
-    //     let selected_process_table = Table::new(
-    //         selected_processes_rows,
-    //         [Constraint::Fill(1), Constraint::Fill(3)],
-    //     )
-    //         .row_highlight_style(Style::default().bg(Color::Rgb(100, 100, 50))) // Visual cue for selection
-    //         .block(
-    //             Block::default()
-    //                 .title(Line::from(" Process Details ").style(Style::default().bold()))
-    //                 .borders(Borders::ALL)
-    //                 .border_style(c_border)
-    //                 .border_type(BorderType::Rounded)
-    //                 .title_style(c_title)
-    //                 .title_bottom(Line::from(vec![
-    //                     Span::styled(" ↵ ", Style::default().fg(c_hot_key)),
-    //                     Span::styled("Close ", Style::default().fg(c_menu)),
-    //                 ]))
-    //                 .bg(c_bg)
-    //                 .fg(c_fg),
-    //         );
-    //
-    //     f.render_widget(selected_process_table, right_panel[2]);
-    // }
     if app.table_state.selected().is_some() && app.process_info == 1 {
         let selected_pid = app
             .table_state
@@ -552,7 +499,7 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
             .and_then(|idx| process_list.get(idx))
             .map(|p| p.pid());
 
-        // Release the immutable borrow of `app.s` before refreshing the selected PID
+        // release the immutable borrow of `app.s` before refreshing the selected PID
         drop(process_list);
 
         if let Some(pid) = selected_pid {
@@ -562,11 +509,13 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
                 ProcessRefreshKind::nothing()
                     .with_user(UpdateKind::OnlyIfNotSet)
                     .with_exe(UpdateKind::OnlyIfNotSet)
-                    .with_cmd(UpdateKind::OnlyIfNotSet),
+                    .with_cmd(UpdateKind::OnlyIfNotSet)
+                    .with_disk_usage(),
             );
 
             if let Some(proc) = app.s.process(pid) {
                 let (hours, minutes, seconds) = s_to_hms(proc.run_time());
+                let disk = proc.disk_usage();
 
                 let user_name = proc
                     .user_id()
@@ -590,6 +539,14 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
                     Row::new(vec![
                         Cell::from("Run Time: "),
                         Cell::from(format!("{:?}:{:02}:{:02}", hours, minutes, seconds)),
+                    ]),
+                    Row::new(vec![
+                        Cell::from("Disk I/O: "),
+                        Cell::from(format!(
+                            "Read: {} | Write: {}",
+                            format_bytes(disk.total_read_bytes),
+                            format_bytes(disk.total_written_bytes)
+                        )),
                     ]),
                 ];
 
@@ -622,7 +579,7 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
     let menu_layout = Layout::default()
         .direction(Direction::Horizontal)
         // Let the left side expand infinitely, pinning the right side to exactly 42 characters
-        .constraints([Constraint::Fill(1), Constraint::Length(42)])
+        .constraints([Constraint::Fill(1), Constraint::Length(45)])
         .split(main_layout[1]);
 
     let show_theme_name = match app.theme_changed_time {
@@ -636,7 +593,14 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
     };
 
     let mut left_menu_spans = Vec::new();
-    if show_notification {
+    if let Some((pid, ref name)) = app.kill_target {
+        left_menu_spans.push(Span::styled(
+            format!(" Kill {} ({})? [", name, pid),
+            Style::default().fg(c_menu).bold(),
+        ));
+        left_menu_spans.push(Span::styled("y", Style::default().fg(c_menu).bold()));
+        left_menu_spans.push(Span::styled("/N] ", Style::default().fg(c_menu).bold()));
+    } else if show_notification {
         if let Some(ref msg) = app.notification {
             // A quick and easy split trick right in the UI layer
             let parts: Vec<&str> = msg.split(" u ").collect();
@@ -659,13 +623,13 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
 
     let right_menu = Paragraph::new(Line::from(vec![
         Span::styled("↵", Style::default().fg(c_hot_key)), Span::styled(" Info ", Style::default().fg(c_menu)), Span::styled("| ", Style::default().fg(c_pipe)),
+        Span::styled("^k", Style::default().fg(c_hot_key)), Span::styled("ill ", Style::default().fg(c_menu)), Span::styled("| ", Style::default().fg(c_pipe)),
         Span::styled("s", Style::default().fg(c_hot_key)), Span::styled("earch ", Style::default().fg(c_menu)), Span::styled("| ", Style::default().fg(c_pipe)),
         Span::styled("t", Style::default().fg(c_hot_key)), Span::styled("heme ", Style::default().fg(c_menu)), Span::styled("| ", Style::default().fg(c_pipe)),
         Span::styled("q", Style::default().fg(c_hot_key)), Span::styled("uit ", Style::default().fg(c_menu)), Span::styled("| ", Style::default().fg(c_pipe)),
         Span::styled("? ", Style::default().fg(c_hot_key)), Span::styled("", Style::default().fg(c_menu)),
-    ]))
-        .alignment(ratatui::layout::Alignment::Right)
-        .bg(colors.menu_bg);
+    ])).alignment(ratatui::layout::Alignment::Right).bg(colors.menu_bg);
+
 
     f.render_widget(left_menu, menu_layout[0]);
     f.render_widget(right_menu, menu_layout[1]);
@@ -727,3 +691,36 @@ fn s_to_hms(secs: u64) -> (u64, u64, u64) {
     let s = secs % 60;
     (h, m, s)
 }
+
+fn format_bytes(bytes: u64) -> String {
+    const KIB: f64 = 1024.0;
+    const MIB: f64 = 1024.0 * 1024.0;
+    const GIB: f64 = 1024.0 * 1024.0 * 1024.0;
+
+    let b = bytes as f64;
+    if b >= GIB {
+        format!("{:.1} GB", b / GIB)
+    } else if b >= MIB {
+        format!("{:.1} MB", b / MIB)
+    } else if b >= KIB {
+        format!("{:.1} KB", b / KIB)
+    } else {
+        format!("{} B", bytes)
+    }
+}
+
+fn desaturate(color: Color, amount: f32) -> Color {
+    match color {
+        Color::Rgb(r, g, b) => {
+            let lum = 0.299 * r as f32 + 0.587 * g as f32 + 0.114 * b as f32;
+            let blend = |c: u8| -> u8 {
+                (c as f32 + (lum - c as f32) * amount)
+                    .round()
+                    .clamp(0.0, 255.0) as u8
+            };
+            Color::Rgb(blend(r), blend(g), blend(b))
+        }
+        other => other,
+    }
+}
+
