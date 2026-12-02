@@ -29,8 +29,10 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
     };
     let c_row_highlight = colors.selected_bg;
     let c_border_search = colors.accent;
-    let c_title = colors.title;
-    let c_menu_mut = desaturate(colors.accent, 0.5);
+    // let c_title = colors.title;
+    // let c_menu_mut = desaturate(colors.accent, 0.5);
+    let c_title = adjust_saturation(colors.title, 1.0);
+    let c_menu_mut = adjust_saturation(colors.accent, 1.0);
     let c_hot_key = colors.accent;
     let c_table_header = colors.accent;
     let c_popup_border = colors.accent;
@@ -709,18 +711,33 @@ fn format_bytes(bytes: u64) -> String {
     }
 }
 
-fn desaturate(color: Color, amount: f32) -> Color {
+fn adjust_saturation(color: Color, factor: f32) -> Color {
     match color {
         Color::Rgb(r, g, b) => {
             let lum = 0.299 * r as f32 + 0.587 * g as f32 + 0.114 * b as f32;
-            let blend = |c: u8| -> u8 {
-                (c as f32 + (lum - c as f32) * amount)
+            let scale = |c: u8| -> u8 {
+                (lum + (c as f32 - lum) * factor)
                     .round()
                     .clamp(0.0, 255.0) as u8
             };
-            Color::Rgb(blend(r), blend(g), blend(b))
+            Color::Rgb(scale(r), scale(g), scale(b))
         }
         other => other,
     }
 }
+
+// fn desaturate(color: Color, amount: f32) -> Color {
+//     match color {
+//         Color::Rgb(r, g, b) => {
+//             let lum = 0.299 * r as f32 + 0.587 * g as f32 + 0.114 * b as f32;
+//             let blend = |c: u8| -> u8 {
+//                 (c as f32 + (lum - c as f32) * amount)
+//                     .round()
+//                     .clamp(0.0, 255.0) as u8
+//             };
+//             Color::Rgb(blend(r), blend(g), blend(b))
+//         }
+//         other => other,
+//     }
+// }
 
