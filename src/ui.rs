@@ -42,15 +42,32 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
     let c_mem_avail = Color::Rgb(100, 200, 100);
     let c_mem_free = Color::Rgb(50, 255, 255);
 
+    // let mut process_list: Vec<_> = app.s.processes().values().collect();
+    // if !app.filter_text.is_empty() {
+    //     process_list.retain(|p| {
+    //         p.pid().to_string().to_lowercase().contains(&app.filter_text.to_lowercase())
+    //             || p.name().to_string_lossy().to_lowercase().contains(&app.filter_text.to_lowercase())
+    //     });
+    //     if process_list.is_empty() {
+    //         app.process_info = 0;
+    //     }
+    // }
     let mut process_list: Vec<_> = app.s.processes().values().collect();
     if !app.filter_text.is_empty() {
+        let query = app.filter_text.to_lowercase();
         process_list.retain(|p| {
-            p.pid().to_string().to_lowercase().contains(&app.filter_text.to_lowercase())
-                || p.name().to_string_lossy().to_lowercase().contains(&app.filter_text.to_lowercase())
+            p.pid().to_string().contains(&query)
+                || p.name().to_string_lossy().to_lowercase().contains(&query)
         });
-        if process_list.is_empty() {
-            app.process_info = 0;
-        }
+    }
+    let len = process_list.len();
+    app.visible_process_count = len;
+    if len == 0 {
+        app.table_state.select(None);
+        app.process_info = 0;
+    } else {
+        let clamped = app.table_state.selected().map_or(0, |i| i.min(len - 1));
+        app.table_state.select(Some(clamped));
     }
 
     // setup terminal
@@ -321,10 +338,13 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
         ]),
     ];
 
+    // let net_table = Table::new(
+    //     net_rows,
+    //     [Constraint::Length(13), Constraint::Min(20)],
+    // )
     let net_table = Table::new(
         net_rows,
-        [Constraint::Length(13), Constraint::Min(20)],
-    )
+        [Constraint::Length(7), Constraint::Fill(1)])
         .block(Block::default().borders(Borders::ALL))
         .column_spacing(1)
         .block(
@@ -410,14 +430,19 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
         })
         .collect();
 
+    // let nrows = proc_rows.len();
+    // let mut srow = app.table_state.selected().unwrap_or(0);
+    // if nrows == 0 {
+    //     srow = 0;
+    // }
+    // if srow < nrows {
+    //     srow = srow + 1;
+    // }
     let nrows = proc_rows.len();
-    let mut srow = app.table_state.selected().unwrap_or(0);
-    if nrows == 0 {
-        srow = 0;
-    }
-    if srow < nrows {
-        srow = srow + 1;
-    }
+    let srow = match app.table_state.selected() {
+        Some(i) if nrows > 0 => i + 1,
+        _ => 0,
+    };
 
     let proc_table = Table::new(
         proc_rows,
@@ -624,7 +649,7 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
         .block(Block::default().bg(colors.menu_bg));
 
     let right_menu = Paragraph::new(Line::from(vec![
-        Span::styled("↵", Style::default().fg(c_hot_key)), Span::styled(" Info ", Style::default().fg(c_menu)), Span::styled("| ", Style::default().fg(c_pipe)),
+        Span::styled("↵", Style::default().fg(c_hot_key)), Span::styled(" info ", Style::default().fg(c_menu)), Span::styled("| ", Style::default().fg(c_pipe)),
         Span::styled("^k", Style::default().fg(c_hot_key)), Span::styled("ill ", Style::default().fg(c_menu)), Span::styled("| ", Style::default().fg(c_pipe)),
         Span::styled("s", Style::default().fg(c_hot_key)), Span::styled("earch ", Style::default().fg(c_menu)), Span::styled("| ", Style::default().fg(c_pipe)),
         Span::styled("t", Style::default().fg(c_hot_key)), Span::styled("heme ", Style::default().fg(c_menu)), Span::styled("| ", Style::default().fg(c_pipe)),
@@ -636,52 +661,149 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
     f.render_widget(left_menu, menu_layout[0]);
     f.render_widget(right_menu, menu_layout[1]);
 
-    // about popup
+    // // about popup
+    // if app.show_popup {
+    //     let area = centered_rect(f.area());
+    //     let help_text = vec![
+    //         Line::from(Span::styled(" https://github.com/mabognar ", colors.fg)),
+    //         Line::from(vec![Span::styled(
+    //             " https://crates.io/crates/xtop ",
+    //             colors.fg,
+    //         )]),
+    //     ];
+    //
+    //     const PKG_VERSION: &str = env!("CARGO_PKG_VERSION");
+    //     let block = Block::default()
+    //         .title(Line::from(vec![
+    //             Span::raw(" xtop "),
+    //             Span::raw(format!("({}) ", PKG_VERSION)),
+    //         ]))
+    //         .title_bottom(Line::from(vec![
+    //             Span::raw(" To close, type "),
+    //             Span::styled("? ", c_hot_key),
+    //         ]))
+    //         .borders(Borders::ALL)
+    //         .border_type(BorderType::Rounded)
+    //         .border_style(Style::default().fg(c_popup_border).bg(colors.bg))
+    //         .bg(c_bg);
+    //
+    //     let help_para = Paragraph::new(help_text)
+    //         .block(block)
+    //         .wrap(ratatui::widgets::Wrap { trim: true });
+    //
+    //     f.render_widget(Clear, area); // clear the area under popup
+    //     f.render_widget(help_para, area);
+    // }
+
+    // help & about popup
     if app.show_popup {
-        let area = centered_rect(f.area());
+        let key_line = |key: &str, desc: &str| {
+            Line::from(vec![
+                Span::styled(
+                    format!("  {:<12} ", key),
+                    Style::default().fg(c_hot_key).bold(),
+                ),
+                Span::styled(desc.to_string(), Style::default().fg(c_fg)),
+            ])
+        };
+
         let help_text = vec![
-            Line::from(Span::styled(" https://github.com/mabognar ", colors.fg)),
-            Line::from(vec![Span::styled(
-                " https://crates.io/crates/xtop ",
-                colors.fg,
-            )]),
+            key_line("", ""),
+            Line::from(Span::styled(
+                " Navigation & Processes",
+                Style::default().fg(c_fg).bold(),
+            )),
+            key_line("↑/↓, ^p/^n", "Move selection up/down"),
+            key_line("f/l", "Jump to first/last process"),
+            key_line("Enter", "Toggle process details"),
+            key_line("s", "Search PID or name (Esc exits)"),
+            key_line("^k", "Kill selected process"),
+            key_line("", ""),
+            Line::from(Span::styled(
+                " Sorting & App",
+                Style::default().fg(c_fg).bold(),
+            )),
+            key_line("p", "Sort by PID (repeat reverses)"),
+            key_line("n", "Sort name (repeat reverses)"),
+            key_line("m", "Sort by memory (repeat reverses)"),
+            key_line("c", "Sort by CPU (repeat reverses)"),
+            key_line("-/+", "Adjust refresh rate (200-3000 ms)"),
+            key_line("t", "Cycle theme"),
+            key_line("u", "Open update URL"),
+            key_line("?", "Toggle help"),
+            key_line("q", "Quit xtop"),
+            Line::from(""),
+            Line::from(Span::styled(
+                "  https://github.com/mabognar",
+                Style::default().fg(c_menu_mut),
+            )),
+            Line::from(Span::styled(
+                "  https://crates.io/crates/xtop",
+                Style::default().fg(c_menu_mut),
+            )),
         ];
+
+        let area = centered_rect(f.area(), 58, (help_text.len() as u16) + 2);
 
         const PKG_VERSION: &str = env!("CARGO_PKG_VERSION");
         let block = Block::default()
-            .title(Line::from(vec![
-                Span::raw(" xtop "),
-                Span::raw(format!("({}) ", PKG_VERSION)),
-            ]))
-            .title_bottom(Line::from(vec![
-                Span::raw(" To close, type "),
-                Span::styled("? ", c_hot_key),
-            ]))
+            .title(
+                Line::from(format!(" xtop v{} — Help ", PKG_VERSION))
+                    .style(Style::default().fg(c_title).bold()),
+            )
+            .title_bottom(
+                Line::from(vec![
+                    Span::raw(" Press "),
+                    Span::styled("?", Style::default().fg(c_hot_key).bold()),
+                    Span::raw(" or "),
+                    Span::styled("Esc", Style::default().fg(c_hot_key).bold()),
+                    Span::raw(" to close "),
+                ])
+                    .right_aligned(),
+            )
             .borders(Borders::ALL)
             .border_type(BorderType::Rounded)
-            .border_style(Style::default().fg(c_popup_border).bg(colors.bg))
+            .border_style(Style::default().fg(c_popup_border).bg(c_bg))
             .bg(c_bg);
 
         let help_para = Paragraph::new(help_text)
             .block(block)
-            .wrap(ratatui::widgets::Wrap { trim: true });
+            .wrap(ratatui::widgets::Wrap { trim: false });
 
-        f.render_widget(Clear, area); // clear the area under popup
+        f.render_widget(Clear, area);
         f.render_widget(help_para, area);
     }
 }
 
-fn centered_rect(r: Rect) -> Rect {
+// fn centered_rect(r: Rect) -> Rect {
+//     let popup_layout = Layout::vertical([
+//         Constraint::Fill(1),
+//         Constraint::Length(4),
+//         Constraint::Fill(1),
+//     ])
+//         .split(r);
+//
+//     Layout::horizontal([
+//         Constraint::Fill(1),
+//         Constraint::Length(33),
+//         Constraint::Fill(1),
+//     ])
+//         .split(popup_layout[1])[1]
+// }
+fn centered_rect(r: Rect, width: u16, height: u16) -> Rect {
+    let popup_width = width.min(r.width);
+    let popup_height = height.min(r.height);
+
     let popup_layout = Layout::vertical([
         Constraint::Fill(1),
-        Constraint::Length(4),
+        Constraint::Length(popup_height),
         Constraint::Fill(1),
     ])
         .split(r);
 
     Layout::horizontal([
         Constraint::Fill(1),
-        Constraint::Length(33),
+        Constraint::Length(popup_width),
         Constraint::Fill(1),
     ])
         .split(popup_layout[1])[1]

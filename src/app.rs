@@ -37,6 +37,7 @@ pub struct App {
     pub update_version: Option<String>,
     pub selected_pid: Option<(Pid, String)>,
     pub kill_target: Option<(Pid, String)>,
+    pub(crate) visible_process_count: usize,
 }
 
 impl App {
@@ -124,8 +125,19 @@ impl App {
             }
         });
 
+        // let (iface_name, iface_ip) = match get_default_interface() {
+        //     Ok(iface) => (iface.name, format!("{:?}", iface.ipv4)),
+        //     Err(_) => ("Unknown".to_string(), "Unknown".to_string()),
+        // };
         let (iface_name, iface_ip) = match get_default_interface() {
-            Ok(iface) => (iface.name, format!("{:?}", iface.ipv4)),
+            Ok(iface) => {
+                let ip = iface
+                    .ipv4
+                    .first()
+                    .map(|net| net.addr().to_string())
+                    .unwrap_or_else(|| "None".to_string());
+                (iface.name, ip)
+            }
             Err(_) => ("Unknown".to_string(), "Unknown".to_string()),
         };
 
@@ -157,6 +169,7 @@ impl App {
             update_version: None,
             selected_pid: None,
             kill_target: None,
+            visible_process_count: 0,
         }
     }
 
@@ -176,10 +189,53 @@ impl App {
 
         self.theme_changed_time = Some(Instant::now());
     }
+
+    fn select_next(&mut self) {
+        if self.visible_process_count == 0 {
+            self.table_state.select(None);
+            return;
+        }
+        let last = self.visible_process_count - 1;
+        let i = self
+            .table_state
+            .selected()
+            .map_or(0, |i| i.saturating_add(1).min(last));
+        self.table_state.select(Some(i));
+    }
+
+    fn select_prev(&mut self) {
+        if self.visible_process_count == 0 {
+            self.table_state.select(None);
+            return;
+        }
+        let last = self.visible_process_count - 1;
+        let i = self
+            .table_state
+            .selected()
+            .map_or(0, |i| i.min(last).saturating_sub(1));
+        self.table_state.select(Some(i));
+    }
+
+    fn select_first(&mut self) {
+        if self.visible_process_count == 0 {
+            self.table_state.select(None);
+        } else {
+            self.table_state.select(Some(0));
+        }
+    }
+
+    fn select_last(&mut self) {
+        if self.visible_process_count == 0 {
+            self.table_state.select(None);
+        } else {
+            self.table_state.select(Some(self.visible_process_count - 1));
+        }
+    }
 }
 
 
-pub fn main_loop<B: Backend>(terminal: &mut Terminal<B>, app: &mut App) -> io::Result<()> {
+pub fn main_loop<B: Backend<Error = io::Error>>(terminal: &mut Terminal<B>,
+    app: &mut App, ) -> io::Result<()> {
 
     let mut last_refresh = Instant::now() - Duration::from_millis(app.update_freq);
 
@@ -207,241 +263,279 @@ pub fn main_loop<B: Backend>(terminal: &mut Terminal<B>, app: &mut App) -> io::R
             last_refresh = Instant::now();
         }
 
-        terminal.draw(|f| ui(f, app)).expect("xtop panic");
+        terminal.draw(|f| ui(f, app))?;
 
         let timeout = Duration::from_millis(app.update_freq)
             .saturating_sub(last_refresh.elapsed());
 
         if event::poll(timeout)? {
-            if event::poll(Duration::from_millis(app.update_freq))? {
-                if let Event::Key(key) = event::read()? {
-                    if key.kind == KeyEventKind::Press {
-                        if let Some((pid, name)) = app.kill_target.take() {
-                            match key.code {
-                                KeyCode::Char('y') | KeyCode::Char('Y') => {
-                                    let killed = app.s.process(pid).map(|p| p.kill()).unwrap_or(false);
-                                    if killed {
-                                        app.show_notification(format!("Killed {} ({})", name, pid));
-                                    } else {
-                                        app.show_notification(format!("Failed to kill {} ({})", name, pid));
-                                    }
-                                }
-                                _ => {
-                                    app.show_notification(String::from("Kill cancelled"));
+            if let Event::Key(key) = event::read()? {
+                if key.kind == KeyEventKind::Press {
+                    if app.show_popup {
+                        match key.code {
+                            KeyCode::Char('?') | KeyCode::Esc => app.show_popup = false,
+                            KeyCode::Char('q') => return Ok(()),
+                            _ => {}
+                        }
+                        continue;
+                    }
+                    if let Some((pid, name)) = app.kill_target.take() {
+                        match key.code {
+                            KeyCode::Char('y') | KeyCode::Char('Y') => {
+                                let killed = app.s.process(pid).map(|p| p.kill()).unwrap_or(false);
+                                if killed {
+                                    app.show_notification(format!("Killed {} ({})", name, pid));
+                                } else {
+                                    app.show_notification(format!("Failed to kill {} ({})", name, pid));
                                 }
                             }
-                            continue;
-                        }
-                        if matches!(key.code, KeyCode::Char('k') | KeyCode::Char('K'))
-                            && key.modifiers.contains(crossterm::event::KeyModifiers::CONTROL)
-                        {
-                            if let Some(target) = app.selected_pid.clone() {
-                                app.kill_target = Some(target);
+                            _ => {
+                                app.show_notification(String::from("Kill cancelled"));
                             }
-                            continue;
                         }
-                        match app.editing {
-                            false => match key.code {
-                                KeyCode::Char('q') => return Ok(()),
-                                KeyCode::Char('t') => app.cycle_theme(),
-                                KeyCode::Char('s') => {
-                                    app.editing = true;
-                                    app.process_info = 0;
-                                    app.cursor_position = app.filter_text.chars().count();
-                                }
-                                KeyCode::Char('f') => app.table_state.select_first(),
-                                KeyCode::Char('l') => app.table_state.select_last(),
-                                KeyCode::Up => {
-                                    let i = match app.table_state.selected() {
-                                        Some(i) => if i == 0 { 0 } else { i - 1 },
-                                        None => 0,
-                                    };
-                                    app.table_state.select(Some(i));
-                                }
-                                KeyCode::Down => {
-                                    let count = app.s.processes().len();
-                                    let i = match app.table_state.selected() {
-                                        Some(i) => if i >= count - 1 { count - 1 } else { i + 1 },
-                                        None => 0,
-                                    };
-                                    app.table_state.select(Some(i));
-                                }
-                                KeyCode::Char('-') => {
-                                    if app.update_freq > 200 {
-                                        app.update_freq -= 200;
-                                    }
-                                }
-                                KeyCode::Char('+') => {
-                                    if app.update_freq < 3000 {
-                                        app.update_freq += 200;
-                                    }
-                                }
-                                KeyCode::Char('p') => {
-                                    if key.modifiers.contains(crossterm::event::KeyModifiers::CONTROL) {
-                                        // move up (^p)
-                                        let i = match app.table_state.selected() {
-                                            Some(i) => if i == 0 { 0 } else { i - 1 },
-                                            None => 0,
-                                        };
-                                        app.table_state.select(Some(i));
-                                    } else {
-                                        // sort by pid ('p')
-                                        if app.sort_col == app.current_col {
-                                            app.reverse = !app.reverse;
-                                        }
-                                        app.sort_col = 0;
-                                    }
-                                }
-                                KeyCode::Char('n') => {
-                                    if key.modifiers.contains(crossterm::event::KeyModifiers::CONTROL) {
-                                        // move down (^n)
-                                        let count = app.s.processes().len();
-                                        let i = match app.table_state.selected() {
-                                            Some(i) => if i >= count - 1 { count - 1 } else { i + 1 },
-                                            None => 0,
-                                        };
-                                        app.table_state.select(Some(i));
-                                    } else {
-                                        // sort by name ('n')
-                                        if app.sort_col == app.current_col {
-                                            app.reverse = !app.reverse;
-                                        }
-                                        app.sort_col = 1;
-                                    }
-                                }
-                                KeyCode::Char('m') => {
+                        continue;
+                    }
+                    if matches!(key.code, KeyCode::Char('k') | KeyCode::Char('K'))
+                        && key.modifiers.contains(crossterm::event::KeyModifiers::CONTROL)
+                    {
+                        if let Some(target) = app.selected_pid.clone() {
+                            app.kill_target = Some(target);
+                        }
+                        continue;
+                    }
+                    match app.editing {
+                        false => match key.code {
+                            KeyCode::Char('q') => return Ok(()),
+                            KeyCode::Char('t') => app.cycle_theme(),
+                            KeyCode::Char('s') => {
+                                app.editing = true;
+                                app.process_info = 0;
+                                app.cursor_position = app.filter_text.chars().count();
+                            }
+                            // In match app.editing -> false:
+                            KeyCode::Char('f') => app.select_first(),
+                            KeyCode::Char('l') => app.select_last(),
+                            KeyCode::Up => app.select_prev(),
+                            KeyCode::Down => app.select_next(),
+                            KeyCode::Char('p') => {
+                                if key.modifiers.contains(crossterm::event::KeyModifiers::CONTROL) {
+                                    app.select_prev();
+                                } else {
                                     if app.sort_col == app.current_col {
                                         app.reverse = !app.reverse;
                                     }
-                                    app.sort_col = 2;
+                                    app.sort_col = 0;
                                 }
-                                KeyCode::Char('c') => {
+                            }
+                            KeyCode::Char('n') => {
+                                if key.modifiers.contains(crossterm::event::KeyModifiers::CONTROL) {
+                                    app.select_next();
+                                } else {
                                     if app.sort_col == app.current_col {
                                         app.reverse = !app.reverse;
                                     }
-                                    app.sort_col = 3;
+                                    app.sort_col = 1;
                                 }
-                                KeyCode::Char('?') => {
-                                    app.show_popup = !app.show_popup;
+                            }
+                            // KeyCode::Char('f') => app.table_state.select_first(),
+                            // KeyCode::Char('l') => app.table_state.select_last(),
+                            // KeyCode::Up => {
+                            //     let i = match app.table_state.selected() {
+                            //         Some(i) => if i == 0 { 0 } else { i - 1 },
+                            //         None => 0,
+                            //     };
+                            //     app.table_state.select(Some(i));
+                            // }
+                            // KeyCode::Down => {
+                            //     let count = app.s.processes().len();
+                            //     let i = match app.table_state.selected() {
+                            //         Some(i) => if i >= count - 1 { count - 1 } else { i + 1 },
+                            //         None => 0,
+                            //     };
+                            //     app.table_state.select(Some(i));
+                            // }
+                            KeyCode::Char('-') => {
+                                if app.update_freq > 200 {
+                                    app.update_freq -= 200;
                                 }
-                                KeyCode::Enter => {
-                                    if app.table_state.selected().is_some() {
-                                        app.process_info = if app.process_info == 0 { 1 } else { 0 };
-                                    }
+                            }
+                            KeyCode::Char('+') => {
+                                if app.update_freq < 3000 {
+                                    app.update_freq += 200;
                                 }
-                                KeyCode::Char('u') => {
-                                    if app.update_version.is_some() {
-                                        let _ = webbrowser::open("https://github.com/mabognar/xtop/releases/latest");
-                                        app.show_notification(String::from("Opened browser for update"));
-                                    } else {
-                                        app.show_notification(String::from("No updates available"));
-                                    }
+                            }
+                            // KeyCode::Char('p') => {
+                            //     if key.modifiers.contains(crossterm::event::KeyModifiers::CONTROL) {
+                            //         // move up (^p)
+                            //         let i = match app.table_state.selected() {
+                            //             Some(i) => if i == 0 { 0 } else { i - 1 },
+                            //             None => 0,
+                            //         };
+                            //         app.table_state.select(Some(i));
+                            //     } else {
+                            //         // sort by pid ('p')
+                            //         if app.sort_col == app.current_col {
+                            //             app.reverse = !app.reverse;
+                            //         }
+                            //         app.sort_col = 0;
+                            //     }
+                            // }
+                            // KeyCode::Char('n') => {
+                            //     if key.modifiers.contains(crossterm::event::KeyModifiers::CONTROL) {
+                            //         // move down (^n)
+                            //         let count = app.s.processes().len();
+                            //         let i = match app.table_state.selected() {
+                            //             Some(i) => if i >= count - 1 { count - 1 } else { i + 1 },
+                            //             None => 0,
+                            //         };
+                            //         app.table_state.select(Some(i));
+                            //     } else {
+                            //         // sort by name ('n')
+                            //         if app.sort_col == app.current_col {
+                            //             app.reverse = !app.reverse;
+                            //         }
+                            //         app.sort_col = 1;
+                            //     }
+                            // }
+                            KeyCode::Char('m') => {
+                                if app.sort_col == app.current_col {
+                                    app.reverse = !app.reverse;
                                 }
-                                _ => {}
-                            },
+                                app.sort_col = 2;
+                            }
+                            KeyCode::Char('c') => {
+                                if app.sort_col == app.current_col {
+                                    app.reverse = !app.reverse;
+                                }
+                                app.sort_col = 3;
+                            }
+                            KeyCode::Char('?') => {
+                                app.show_popup = !app.show_popup;
+                            }
+                            KeyCode::Enter => {
+                                if app.table_state.selected().is_some() {
+                                    app.process_info = if app.process_info == 0 { 1 } else { 0 };
+                                }
+                            }
+                            KeyCode::Char('u') => {
+                                if app.update_version.is_some() {
+                                    let _ = webbrowser::open("https://github.com/mabognar/xtop/releases/latest");
+                                    app.show_notification(String::from("Opened browser for update"));
+                                } else {
+                                    app.show_notification(String::from("No updates available"));
+                                }
+                            }
+                            _ => {}
+                        },
 
-                            true => match key.code {
-                                KeyCode::Esc => {
-                                    app.editing = false;
-                                    app.filter_text.clear();
-                                    app.cursor_position = 0;
+                        true => match key.code {
+                            KeyCode::Esc => {
+                                app.editing = false;
+                                app.filter_text.clear();
+                                app.cursor_position = 0;
+                            }
+                            KeyCode::Enter => {
+                                if app.table_state.selected().is_some() {
+                                    app.process_info = if app.process_info == 0 { 1 } else { 0 };
                                 }
-                                KeyCode::Enter => {
-                                    if app.table_state.selected().is_some() {
-                                        app.process_info = if app.process_info == 0 { 1 } else { 0 };
-                                    }
-                                }
-                                KeyCode::Char(c) => {
-                                    // Handle Ctrl shortcuts
-                                    if key.modifiers.contains(crossterm::event::KeyModifiers::CONTROL) {
-                                        if c == 'b' && app.cursor_position > 0 {
-                                            app.cursor_position -= 1;
-                                        } else if c == 'f' && app.cursor_position < app.filter_text.chars().count() {
-                                            app.cursor_position += 1;
-                                        } else if c == 'p' {
-                                            // move up (^p)
-                                            let i = match app.table_state.selected() {
-                                                Some(i) => if i == 0 { 0 } else { i - 1 },
-                                                None => 0,
-                                            };
-                                            app.table_state.select(Some(i));
-                                        } else if c == 'n' {
-                                            // move down (^n)
-                                            let count = app.s.processes().len();
-                                            let i = match app.table_state.selected() {
-                                                Some(i) => if i >= count - 1 { count - 1 } else { i + 1 },
-                                                None => 0,
-                                            };
-                                            app.table_state.select(Some(i));
-                                        }
-                                    }
-                                    // standard typing
-                                    else if !key.modifiers.intersects(crossterm::event::KeyModifiers::CONTROL | crossterm::event::KeyModifiers::ALT) {
-                                        let mut chars: Vec<char> = app.filter_text.chars().collect();
-                                        chars.insert(app.cursor_position, c);
-                                        app.filter_text = chars.into_iter().collect();
+                            }
+                            KeyCode::Char(c) => {
+                                // Handle Ctrl shortcuts
+                                if key.modifiers.contains(crossterm::event::KeyModifiers::CONTROL) {
+                                    if c == 'b' && app.cursor_position > 0 {
+                                        app.cursor_position -= 1;
+                                    } else if c == 'f' && app.cursor_position < app.filter_text.chars().count() {
                                         app.cursor_position += 1;
-
-                                        if app.filter_text.is_empty() {
-                                            app.process_info = 0;
-                                        }
+                                    } else if c == 'p' {
+                                        app.select_prev();
+                                    } else if c == 'n' {
+                                        app.select_next();
                                     }
+                                    // } else if c == 'p' {
+                                    //     // move up (^p)
+                                    //     let i = match app.table_state.selected() {
+                                    //         Some(i) => if i == 0 { 0 } else { i - 1 },
+                                    //         None => 0,
+                                    //     };
+                                    //     app.table_state.select(Some(i));
+                                    // } else if c == 'n' {
+                                    //     // move down (^n)
+                                    //     let count = app.s.processes().len();
+                                    //     let i = match app.table_state.selected() {
+                                    //         Some(i) => if i >= count - 1 { count - 1 } else { i + 1 },
+                                    //         None => 0,
+                                    //     };
+                                    //     app.table_state.select(Some(i));
+                                    // }
                                 }
-                                KeyCode::Backspace => {
+                                // standard typing
+                                else if !key.modifiers.intersects(crossterm::event::KeyModifiers::CONTROL | crossterm::event::KeyModifiers::ALT) {
+                                    let mut chars: Vec<char> = app.filter_text.chars().collect();
+                                    chars.insert(app.cursor_position, c);
+                                    app.filter_text = chars.into_iter().collect();
+                                    app.cursor_position += 1;
+
                                     if app.filter_text.is_empty() {
-                                        app.editing = false;
                                         app.process_info = 0;
-                                        app.cursor_position = 0;
-                                    } else if app.cursor_position > 0 {
-                                        let mut chars: Vec<char> = app.filter_text.chars().collect();
-                                        app.cursor_position -= 1;
-                                        chars.remove(app.cursor_position);
-                                        app.filter_text = chars.into_iter().collect();
+                                    }
+                                }
+                            }
+                            KeyCode::Backspace => {
+                                if app.filter_text.is_empty() {
+                                    app.editing = false;
+                                    app.process_info = 0;
+                                    app.cursor_position = 0;
+                                } else if app.cursor_position > 0 {
+                                    let mut chars: Vec<char> = app.filter_text.chars().collect();
+                                    app.cursor_position -= 1;
+                                    chars.remove(app.cursor_position);
+                                    app.filter_text = chars.into_iter().collect();
 
-                                        if app.filter_text.is_empty() {
-                                            app.process_info = 0;
-                                        }
+                                    if app.filter_text.is_empty() {
+                                        app.process_info = 0;
                                     }
                                 }
-                                KeyCode::Delete => {
-                                    if app.cursor_position < app.filter_text.chars().count() {
-                                        let mut chars: Vec<char> = app.filter_text.chars().collect();
-                                        chars.remove(app.cursor_position);
-                                        app.filter_text = chars.into_iter().collect();
+                            }
+                            KeyCode::Delete => {
+                                if app.cursor_position < app.filter_text.chars().count() {
+                                    let mut chars: Vec<char> = app.filter_text.chars().collect();
+                                    chars.remove(app.cursor_position);
+                                    app.filter_text = chars.into_iter().collect();
 
-                                        if app.filter_text.is_empty() {
-                                            app.process_info = 0;
-                                        }
+                                    if app.filter_text.is_empty() {
+                                        app.process_info = 0;
                                     }
                                 }
-                                KeyCode::Left => {
-                                    if app.cursor_position > 0 {
-                                        app.cursor_position -= 1;
-                                    }
+                            }
+                            KeyCode::Left => {
+                                if app.cursor_position > 0 {
+                                    app.cursor_position -= 1;
                                 }
-                                KeyCode::Right => {
-                                    if app.cursor_position < app.filter_text.chars().count() {
-                                        app.cursor_position += 1;
-                                    }
+                            }
+                            KeyCode::Right => {
+                                if app.cursor_position < app.filter_text.chars().count() {
+                                    app.cursor_position += 1;
                                 }
-                                KeyCode::Up => {
-                                    let i = match app.table_state.selected() {
-                                        Some(i) => if i == 0 { 0 } else { i - 1 },
-                                        None => 0,
-                                    };
-                                    app.table_state.select(Some(i));
-                                }
-                                KeyCode::Down => {
-                                    let count = app.s.processes().len();
-                                    let i = match app.table_state.selected() {
-                                        Some(i) => if i >= count - 1 { count - 1 } else { i + 1 },
-                                        None => 0,
-                                    };
-                                    app.table_state.select(Some(i));
-                                }
-                                _ => {}
-                            },
-                        }
+                            }
+                            KeyCode::Up => app.select_prev(),
+                            KeyCode::Down => app.select_next(),
+                            // KeyCode::Up => {
+                            //     let i = match app.table_state.selected() {
+                            //         Some(i) => if i == 0 { 0 } else { i - 1 },
+                            //         None => 0,
+                            //     };
+                            //     app.table_state.select(Some(i));
+                            // }
+                            // KeyCode::Down => {
+                            //     let count = app.s.processes().len();
+                            //     let i = match app.table_state.selected() {
+                            //         Some(i) => if i >= count - 1 { count - 1 } else { i + 1 },
+                            //         None => 0,
+                            //     };
+                            //     app.table_state.select(Some(i));
+                            // }
+                            _ => {}
+                        },
                     }
                 }
             }
