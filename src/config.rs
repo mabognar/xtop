@@ -149,7 +149,7 @@ impl UiColors {
         };
 
         let accent_keys = &["variable", "support", "storage"];
-        let mut accent = find_theme_color(accent_keys, &[bg, fg], 60)
+        let accent = find_theme_color(accent_keys, &[bg, fg], 60)
             .or_else(|| find_theme_color(accent_keys, &[bg, fg], 1))
             .unwrap_or(if is_dark { Color::Rgb(100, 200, 255) } else { Color::Rgb(20, 100, 180) });
 
@@ -161,7 +161,7 @@ impl UiColors {
             "storage",
             "support",
         ];
-        let mut title = find_theme_color(title_keys, &[bg, fg, accent], 60)
+        let title = find_theme_color(title_keys, &[bg, fg, accent], 60)
             .or_else(|| find_theme_color(title_keys, &[bg, fg, accent], 1))
             .unwrap_or(if is_dark { Color::Rgb(200, 200, 100) } else { Color::Rgb(100, 100, 50) });
 
