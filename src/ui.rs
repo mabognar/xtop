@@ -29,10 +29,8 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
     };
     let c_row_highlight = colors.selected_bg;
     let c_border_search = colors.accent;
-    // let c_title = colors.title;
-    // let c_menu_mut = desaturate(colors.accent, 0.5);
-    let c_title = adjust_saturation(colors.title, 1.0);
-    let c_menu_mut = adjust_saturation(colors.accent, 1.0);
+    let c_title = colors.title;
+    let c_menu_mut = colors.accent;
     let c_hot_key = colors.accent;
     let c_table_header = colors.accent;
     let c_popup_border = colors.accent;
@@ -42,16 +40,6 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
     let c_mem_avail = Color::Rgb(100, 200, 100);
     let c_mem_free = Color::Rgb(50, 255, 255);
 
-    // let mut process_list: Vec<_> = app.s.processes().values().collect();
-    // if !app.filter_text.is_empty() {
-    //     process_list.retain(|p| {
-    //         p.pid().to_string().to_lowercase().contains(&app.filter_text.to_lowercase())
-    //             || p.name().to_string_lossy().to_lowercase().contains(&app.filter_text.to_lowercase())
-    //     });
-    //     if process_list.is_empty() {
-    //         app.process_info = 0;
-    //     }
-    // }
     let mut process_list: Vec<_> = app.s.processes().values().collect();
     if !app.filter_text.is_empty() {
         let query = app.filter_text.to_lowercase();
@@ -147,81 +135,28 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
     // CPU
     ////////////////////////////////////////////////////////////////////////////////////////
 
-    let mut rows = Vec::new();
-    for cpu in app.s.cpus().iter() {
-        rows.push(Row::new(vec![
-            Cell::from(Line::from(cpu.name().to_string()).right_aligned()),
-            Cell::from(Line::from(format!("{:.1}%", cpu.usage())).right_aligned()),
-        ]));
-    }
+    let cpu_data: Vec<f32> = app
+        .s
+        .cpus()
+        .iter()
+        .map(|cpu| cpu.usage())
+        // .cycle().take(16) // temporary cpu stress test
+        .collect();
 
-    let loadavg = System::load_average().unwrap_or(sysinfo::LoadAvg {
-        one: 0.0,
-        five: 0.0,
-        fifteen: 0.0,
-    });
-
-    let table = Table::new(
-        rows,
-        [Constraint::Length(6), Constraint::Length(7)],
-    )
-        .block(Block::default().borders(Borders::ALL))
-        .header(
-            Row::new(vec![
-                Cell::from(Line::from("CPU").right_aligned()),
-                Cell::from(Line::from("Usage").right_aligned()),
-            ])
-                .style(Style::default().bold().fg(c_table_header)),
-        )
-        .column_spacing(0)
-        .block(
-            Block::default()
-                .title(Line::from(" Core Information ").style(Style::default().bold()))
-                .title_style(c_title)
-                .borders(Borders::ALL)
-                .border_style(c_border)
-                .border_type(BorderType::Rounded)
-                .title_bottom(
-                    Line::from(vec![
-                        Span::styled(" Load Ave: ", Style::default().fg(c_menu_mut)),
-                        Span::styled(
-                            format!("{:.2} {:.2} {:.2} ", loadavg.one, loadavg.five, loadavg.fifteen),
-                            Style::default().fg(c_menu_mut),
-                        ),
-                    ])
-                        .right_aligned(),
-                )
-                .bg(c_bg)
-                .fg(c_fg),
-        );
-
-    f.render_widget(table, left_panel[0]);
-
-    // cpu gauge
-    let mut area_vec = vec![];
-    for i in 1..=app.s.cpus().len() {
-        area_vec.push(Rect::new(15, (i + 1) as u16, left_panel[0].width - 17, 1));
-
-        if (i as u16) < (left_panel[0].height - 2) {
-            let cpuusage = app.s.cpus().get(i - 1).unwrap().usage();
-            let gauge = LineGauge::default()
-                .label("")
-                .filled_style(Style::new().fg(Color::Rgb(
-                    (cpuusage * 255.0 / 100.0) as u8,
-                    ((100.0 - cpuusage) * 255.0 / 100.0) as u8,
-                    0,
-                )))
-                .unfilled_style(Style::new().fg(colors.menu_bg))
-                .filled_symbol(symbols::line::THICK_HORIZONTAL)
-                .ratio((cpuusage / 100.0) as f64);
-            f.render_widget(&gauge, area_vec[i - 1]);
-        }
-    }
+    render_cpu_panel(
+        f,
+        left_panel[0],
+        &cpu_data,
+        colors,
+        c_title,
+        c_menu_mut,
+        c_table_header,
+    );
 
 
-    // ////////////////////////////////////////////////////////////////////////////////////////
-    // // Memory
-    // ////////////////////////////////////////////////////////////////////////////////////////
+    ////////////////////////////////////////////////////////////////////////////////////////
+    // Memory
+    ////////////////////////////////////////////////////////////////////////////////////////
 
     let total_mem = app.s.total_memory();
     let used_mem = app.s.used_memory();
@@ -338,10 +273,6 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
         ]),
     ];
 
-    // let net_table = Table::new(
-    //     net_rows,
-    //     [Constraint::Length(13), Constraint::Min(20)],
-    // )
     let net_table = Table::new(
         net_rows,
         [Constraint::Length(7), Constraint::Fill(1)])
@@ -430,14 +361,6 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
         })
         .collect();
 
-    // let nrows = proc_rows.len();
-    // let mut srow = app.table_state.selected().unwrap_or(0);
-    // if nrows == 0 {
-    //     srow = 0;
-    // }
-    // if srow < nrows {
-    //     srow = srow + 1;
-    // }
     let nrows = proc_rows.len();
     let srow = match app.table_state.selected() {
         Some(i) if nrows > 0 => i + 1,
@@ -602,7 +525,6 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
         }
     }
 
-    // bottom menu
     let menu_layout = Layout::default()
         .direction(Direction::Horizontal)
         // Let the left side expand infinitely, pinning the right side to exactly 42 characters
@@ -622,11 +544,13 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
     let mut left_menu_spans = Vec::new();
     if let Some((pid, ref name)) = app.kill_target {
         left_menu_spans.push(Span::styled(
-            format!(" Kill {} ({})? [", name, pid),
+            format!(" Kill {} ({})? ", name, pid),
             Style::default().fg(c_menu).bold(),
         ));
-        left_menu_spans.push(Span::styled("y", Style::default().fg(c_menu).bold()));
-        left_menu_spans.push(Span::styled("/N] ", Style::default().fg(c_menu).bold()));
+        left_menu_spans.push(Span::styled("y", Style::default().fg(c_hot_key).bold()));
+        left_menu_spans.push(Span::styled("es/", Style::default().fg(c_menu).bold()));
+        left_menu_spans.push(Span::styled("n", Style::default().fg(c_hot_key).bold()));
+        left_menu_spans.push(Span::styled("o ", Style::default().fg(c_menu).bold()));
     } else if show_notification {
         if let Some(ref msg) = app.notification {
             // A quick and easy split trick right in the UI layer
@@ -661,41 +585,10 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
     f.render_widget(left_menu, menu_layout[0]);
     f.render_widget(right_menu, menu_layout[1]);
 
-    // // about popup
-    // if app.show_popup {
-    //     let area = centered_rect(f.area());
-    //     let help_text = vec![
-    //         Line::from(Span::styled(" https://github.com/mabognar ", colors.fg)),
-    //         Line::from(vec![Span::styled(
-    //             " https://crates.io/crates/xtop ",
-    //             colors.fg,
-    //         )]),
-    //     ];
-    //
-    //     const PKG_VERSION: &str = env!("CARGO_PKG_VERSION");
-    //     let block = Block::default()
-    //         .title(Line::from(vec![
-    //             Span::raw(" xtop "),
-    //             Span::raw(format!("({}) ", PKG_VERSION)),
-    //         ]))
-    //         .title_bottom(Line::from(vec![
-    //             Span::raw(" To close, type "),
-    //             Span::styled("? ", c_hot_key),
-    //         ]))
-    //         .borders(Borders::ALL)
-    //         .border_type(BorderType::Rounded)
-    //         .border_style(Style::default().fg(c_popup_border).bg(colors.bg))
-    //         .bg(c_bg);
-    //
-    //     let help_para = Paragraph::new(help_text)
-    //         .block(block)
-    //         .wrap(ratatui::widgets::Wrap { trim: true });
-    //
-    //     f.render_widget(Clear, area); // clear the area under popup
-    //     f.render_widget(help_para, area);
-    // }
 
-    // help & about popup
+    ////////////////////////////////
+    // Help popup display
+    ////////////////////////////////
     if app.show_popup {
         let key_line = |key: &str, desc: &str| {
             Line::from(vec![
@@ -776,21 +669,6 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
     }
 }
 
-// fn centered_rect(r: Rect) -> Rect {
-//     let popup_layout = Layout::vertical([
-//         Constraint::Fill(1),
-//         Constraint::Length(4),
-//         Constraint::Fill(1),
-//     ])
-//         .split(r);
-//
-//     Layout::horizontal([
-//         Constraint::Fill(1),
-//         Constraint::Length(33),
-//         Constraint::Fill(1),
-//     ])
-//         .split(popup_layout[1])[1]
-// }
 fn centered_rect(r: Rect, width: u16, height: u16) -> Rect {
     let popup_width = width.min(r.width);
     let popup_height = height.min(r.height);
@@ -834,33 +712,460 @@ fn format_bytes(bytes: u64) -> String {
     }
 }
 
-fn adjust_saturation(color: Color, factor: f32) -> Color {
-    match color {
-        Color::Rgb(r, g, b) => {
-            let lum = 0.299 * r as f32 + 0.587 * g as f32 + 0.114 * b as f32;
-            let scale = |c: u8| -> u8 {
-                (lum + (c as f32 - lum) * factor)
-                    .round()
-                    .clamp(0.0, 255.0) as u8
-            };
-            Color::Rgb(scale(r), scale(g), scale(b))
+fn render_cpu_panel(
+    f: &mut Frame,
+    area: Rect,
+    cpus: &[f32],
+    colors: crate::config::UiColors,
+    c_title: Color,
+    c_menu_mut: Color,
+    c_table_header: Color,
+) {
+    let loadavg = System::load_average().unwrap_or(sysinfo::LoadAvg {
+        one: 0.0,
+        five: 0.0,
+        fifteen: 0.0,
+    });
+
+    let block = Block::default()
+        .title(Line::from(" Core Information ").style(Style::default().bold()))
+        .title_style(c_title)
+        .borders(Borders::ALL)
+        .border_style(colors.accent)
+        .border_type(BorderType::Rounded)
+        .title_bottom(
+            Line::from(vec![
+                Span::styled(" Load Ave: ", Style::default().fg(c_menu_mut)),
+                Span::styled(
+                    format!("{:.2} {:.2} {:.2} ", loadavg.one, loadavg.five, loadavg.fifteen),
+                    Style::default().fg(c_menu_mut),
+                ),
+            ])
+                .right_aligned(),
+        )
+        .bg(colors.bg)
+        .fg(colors.fg);
+
+    let inner = block.inner(area);
+    f.render_widget(block, area);
+
+    let ncpus = cpus.len();
+    if ncpus == 0 || inner.width == 0 || inner.height == 0 {
+        return;
+    }
+
+    let pad_x = inner.x.saturating_add(1);
+    let pad_w_u16 = inner.width.saturating_sub(2);
+    let pad_w = pad_w_u16 as usize;
+    if pad_w == 0 {
+        return;
+    }
+
+    // -------------------------------------------------------------------------
+    // avg cpu row
+    // -------------------------------------------------------------------------
+    let summary_label = "Avg";
+    let summary_w = summary_label.len();
+    let summary_text_w = summary_w + 7; // label + " " + "100.0%"
+
+    let avg_usage = (cpus.iter().map(|u| u.clamp(0.0, 100.0)).sum::<f32>() / ncpus as f32)
+        .clamp(0.0, 100.0);
+
+    let avg_line = Line::from(vec![
+        Span::styled(summary_label, Style::default().fg(c_table_header)),
+        Span::styled(
+            format!(" {:>5.1}%", avg_usage),
+            Style::default().fg(c_table_header),
+        ),
+    ]);
+    f.render_widget(
+        Paragraph::new(avg_line),
+        Rect::new(pad_x, inner.y, pad_w_u16.min(summary_text_w as u16), 1),
+    );
+
+    let avg_gauge_x = pad_x.saturating_add((summary_text_w + 1) as u16);
+    let avg_gauge_w = pad_w_u16.saturating_sub((summary_text_w + 1) as u16);
+    if avg_gauge_w > 0 {
+        let gauge = LineGauge::default()
+            .label("")
+            .filled_style(Style::new().fg(cpu_color(avg_usage)))
+            .unfilled_style(Style::new().fg(colors.menu_bg))
+            .filled_symbol(symbols::line::THICK_HORIZONTAL)
+            .ratio((avg_usage / 100.0) as f64);
+        f.render_widget(&gauge, Rect::new(avg_gauge_x, inner.y, avg_gauge_w, 1));
+    }
+
+    let avail_rows = (inner.height as usize).saturating_sub(1);
+    if avail_rows == 0 {
+        return;
+    }
+    let y_start = inner.y + 1;
+
+    // -------------------------------------------------------------------------
+    // tier 1: single column with full LineGauge
+    // -------------------------------------------------------------------------
+    if ncpus <= avail_rows {
+        let num_w: usize = (ncpus - 1).to_string().len();
+        let label_w: usize = num_w.max(summary_w);
+        let text_w: usize = label_w + 7; // label_w + " " + "100.0%"
+        let gauge_x = pad_x.saturating_add((text_w + 1) as u16);
+        let gauge_w = pad_w_u16.saturating_sub((text_w + 1) as u16);
+
+        for (i, &raw_usage) in cpus.iter().enumerate() {
+            let y = y_start + i as u16;
+            let usage = raw_usage.clamp(0.0, 100.0);
+            let id_col = format!("{:<lw$}", format!("{:>nw$}", i, nw = num_w), lw = label_w);
+
+            let label = Line::from(vec![
+                Span::styled(id_col, Style::default().fg(colors.fg)),
+                Span::styled(
+                    format!(" {:>5.1}%", usage),
+                    Style::default().fg(colors.fg),
+                ),
+            ]);
+            f.render_widget(
+                Paragraph::new(label),
+                Rect::new(pad_x, y, pad_w_u16.min(text_w as u16), 1),
+            );
+
+            if gauge_w > 0 {
+                let gauge = LineGauge::default()
+                    .label("")
+                    .filled_style(Style::new().fg(cpu_color(usage)))
+                    .unfilled_style(Style::new().fg(colors.menu_bg))
+                    .filled_symbol(symbols::line::THICK_HORIZONTAL)
+                    .ratio((usage / 100.0) as f64);
+                f.render_widget(&gauge, Rect::new(gauge_x, y, gauge_w, 1));
+            }
         }
-        other => other,
+        return;
+    }
+
+    // ------------------------------------------------------------------------------
+    // tier 2: two columns (column-major), mini LineGauge when wide (else bar glyph)
+    // ------------------------------------------------------------------------------
+    let id_w: usize = (ncpus - 1).to_string().len().max(2);
+    let two_col_rows = ncpus.div_ceil(2);
+    // Min column width: id_w + " " (1) + "100.0%" (6) + " " (1) + bar (1)
+    let min_col_w = id_w + 9;
+    let col_gap: usize = if pad_w >= min_col_w * 2 + 2 { 2 } else { 1 };
+
+    if two_col_rows <= avail_rows && pad_w >= min_col_w * 2 + col_gap {
+        let col_w = (pad_w - col_gap) / 2;
+        let text_w = id_w + 1 + 6;
+        let gauge_w = col_w.saturating_sub(text_w + 1);
+        let use_mini_gauge = gauge_w >= 5;
+        let col_offsets = [0usize, pad_w - col_w];
+
+        for row in 0..two_col_rows {
+            let y = y_start + row as u16;
+            for col in 0..2 {
+                let idx = col * two_col_rows + row;
+                if idx >= ncpus {
+                    continue;
+                }
+                let usage = cpus[idx].clamp(0.0, 100.0);
+                let x = pad_x + col_offsets[col] as u16;
+                let pct_str = format!("{:>5.1}%", usage);
+
+                if use_mini_gauge {
+                    let label = Line::from(vec![
+                        Span::styled(
+                            format!("{:>w$}", idx, w = id_w),
+                            Style::default().fg(colors.fg),
+                        ),
+                        Span::styled(format!(" {}", pct_str), Style::default().fg(colors.fg)),
+                    ]);
+                    f.render_widget(Paragraph::new(label), Rect::new(x, y, text_w as u16, 1));
+
+                    let gauge = LineGauge::default()
+                        .label("")
+                        .filled_style(Style::new().fg(cpu_color(usage)))
+                        .unfilled_style(Style::new().fg(colors.menu_bg))
+                        .filled_symbol(symbols::line::THICK_HORIZONTAL)
+                        .ratio((usage / 100.0) as f64);
+                    f.render_widget(
+                        &gauge,
+                        Rect::new(x + (text_w + 1) as u16, y, gauge_w as u16, 1),
+                    );
+                } else {
+                    let line = Line::from(vec![
+                        Span::styled(
+                            format!("{:>w$}", idx, w = id_w),
+                            Style::default().fg(colors.fg),
+                        ),
+                        Span::styled(format!(" {} ", pct_str), Style::default().fg(colors.fg)),
+                        Span::styled(
+                            usage_bar_char(usage).to_string(),
+                            Style::default().fg(usage_bar_color(usage, colors)),
+                        ),
+                    ]);
+                    f.render_widget(Paragraph::new(line), Rect::new(x, y, col_w as u16, 1));
+                }
+            }
+        }
+        return;
+    }
+
+    // -------------------------------------------------------------------------
+    // tier 3A: compact numeric heatmap ("00: 42%", "00:100%")
+    // -------------------------------------------------------------------------
+    let cell_w_3a = id_w + 5;
+    let cols_3a_wide = (pad_w + 2) / (cell_w_3a + 2);
+    let cols_3a_tight = (pad_w + 1) / (cell_w_3a + 1);
+    let (cols_3a, sep_3a) = if cols_3a_wide > 0 && ncpus.div_ceil(cols_3a_wide) <= avail_rows {
+        (cols_3a_wide, 2usize)
+    } else {
+        (cols_3a_tight, 1usize)
+    };
+
+    if cols_3a > 0 && ncpus.div_ceil(cols_3a) <= avail_rows {
+        let rows_used = ncpus.div_ceil(cols_3a);
+
+        for row in 0..rows_used {
+            let mut spans = Vec::with_capacity(cols_3a * 3);
+            for col in 0..cols_3a {
+                let idx = col * rows_used + row;
+                if idx >= ncpus {
+                    continue;
+                }
+                if col > 0 {
+                    spans.push(Span::raw(" ".repeat(sep_3a)));
+                }
+                let usage = cpus[idx].clamp(0.0, 100.0);
+                let pct = usage.round() as u8;
+                spans.push(Span::styled(
+                    format!("{:0w$}:", idx, w = id_w),
+                    Style::default().fg(colors.fg),
+                ));
+                spans.push(Span::styled(
+                    format!("{:>3}%", pct),
+                    Style::default().fg(cpu_text_color(usage, colors)),
+                ));
+            }
+            f.render_widget(
+                Paragraph::new(Line::from(spans)),
+                Rect::new(pad_x, y_start + row as u16, pad_w_u16, 1),
+            );
+        }
+        return;
+    }
+
+    // -------------------------------------------------------------------------
+    // tier 3B: compact block-meter grid ("00▆ 01▄ 02▁ ...")
+    // -------------------------------------------------------------------------
+    let cell_w_3b = id_w + 1;
+    let max_cols_3b = (pad_w + 1) / (cell_w_3b + 1);
+    let cols_3b = if max_cols_3b >= 8 && ncpus.div_ceil(8) <= avail_rows {
+        8
+    } else {
+        max_cols_3b
+    };
+
+    if cols_3b > 0 && ncpus.div_ceil(cols_3b) <= avail_rows {
+        let rows_used = ncpus.div_ceil(cols_3b);
+
+        for row in 0..rows_used {
+            let mut spans = Vec::with_capacity(cols_3b * 3);
+            for col in 0..cols_3b {
+                let idx = row * cols_3b + col;
+                if idx >= ncpus {
+                    break;
+                }
+                if col > 0 {
+                    spans.push(Span::raw(" "));
+                }
+                let usage = cpus[idx].clamp(0.0, 100.0);
+                spans.push(Span::styled(
+                    format!("{:0w$}", idx, w = id_w),
+                    Style::default().fg(colors.fg),
+                ));
+                spans.push(Span::styled(
+                    usage_bar_char(usage).to_string(),
+                    Style::default().fg(usage_bar_color(usage, colors)),
+                ));
+            }
+            f.render_widget(
+                Paragraph::new(Line::from(spans)),
+                Rect::new(pad_x, y_start + row as u16, pad_w_u16, 1),
+            );
+        }
+        return;
+    }
+
+    // -------------------------------------------------------------------------
+    // tier 3C: grouped equalizer strips ("00-15: ▁▃█▂▁▁▄▆ ▁▂▁▁▃▅▂▁")
+    // -------------------------------------------------------------------------
+    let prefix_w = id_w * 2 + 3;
+    let bar_space = pad_w.saturating_sub(prefix_w);
+    if bar_space == 0 {
+        return;
+    }
+
+    let max_grouped = {
+        let mut k = 0usize;
+        while (k + 1) + k / 8 <= bar_space {
+            k += 1;
+        }
+        k
+    };
+
+    let (cores_per_row, use_group_spaces, bucket_size) = if max_grouped > 0
+        && ncpus.div_ceil(max_grouped) <= avail_rows
+    {
+        let nice = if max_grouped >= 16 && ncpus.div_ceil(16) <= avail_rows {
+            16
+        } else if max_grouped >= 8 && ncpus.div_ceil(8) <= avail_rows {
+            8
+        } else {
+            max_grouped
+        };
+        (nice, true, 1usize)
+    } else if ncpus.div_ceil(bar_space) <= avail_rows {
+        (bar_space, false, 1usize)
+    } else {
+        // Extreme density fallback: bucket cores per cell using peak usage
+        let total_cells = bar_space * avail_rows;
+        let bsize = ncpus.div_ceil(total_cells);
+        (bar_space * bsize, false, bsize)
+    };
+
+    let rows_used = ncpus.div_ceil(cores_per_row);
+
+    for row in 0..rows_used {
+        let start = row * cores_per_row;
+        if start >= ncpus {
+            break;
+        }
+        let end = (start + cores_per_row).min(ncpus);
+        let mut spans = Vec::new();
+        spans.push(Span::styled(
+            format!("{:0w$}-{:0w$}: ", start, end - 1, w = id_w),
+            Style::default().fg(colors.fg),
+        ));
+
+        if bucket_size == 1 {
+            for (pos, idx) in (start..end).enumerate() {
+                if use_group_spaces && pos > 0 && pos % 8 == 0 {
+                    spans.push(Span::raw(" "));
+                }
+                let usage = cpus[idx].clamp(0.0, 100.0);
+                spans.push(Span::styled(
+                    usage_bar_char(usage).to_string(),
+                    Style::default().fg(usage_bar_color(usage, colors)),
+                ));
+            }
+        } else {
+            let mut idx = start;
+            while idx < end {
+                let b_end = (idx + bucket_size).min(end);
+                let max_u = cpus[idx..b_end]
+                    .iter()
+                    .map(|u| u.clamp(0.0, 100.0))
+                    .fold(0.0f32, f32::max);
+                spans.push(Span::styled(
+                    usage_bar_char(max_u).to_string(),
+                    Style::default().fg(usage_bar_color(max_u, colors)),
+                ));
+                idx = b_end;
+            }
+        }
+
+        f.render_widget(
+            Paragraph::new(Line::from(spans)),
+            Rect::new(pad_x, y_start + row as u16, pad_w_u16, 1),
+        );
     }
 }
 
-// fn desaturate(color: Color, amount: f32) -> Color {
-//     match color {
-//         Color::Rgb(r, g, b) => {
-//             let lum = 0.299 * r as f32 + 0.587 * g as f32 + 0.114 * b as f32;
-//             let blend = |c: u8| -> u8 {
-//                 (c as f32 + (lum - c as f32) * amount)
-//                     .round()
-//                     .clamp(0.0, 255.0) as u8
-//             };
-//             Color::Rgb(blend(r), blend(g), blend(b))
-//         }
-//         other => other,
-//     }
-// }
+fn cpu_color(usage: f32) -> Color {
+    let u = usage.clamp(0.0, 100.0);
+    Color::Rgb(
+        (u * 255.0 / 100.0) as u8,
+        ((100.0 - u) * 255.0 / 100.0) as u8,
+        0,
+    )
+}
+
+fn cpu_text_color(usage: f32, colors: crate::config::UiColors) -> Color {
+    let u = usage.clamp(0.0, 100.0);
+    const IDLE_CUTOFF: f32 = 3.0;   // <= 3%: muted grey
+    const ACTIVE_START: f32 = 15.0; // 3%..15%: grey -> green; >= 15%: green -> red
+
+    let active_color = |val: f32| -> (u8, u8, u8) {
+        let scale = if colors.is_dark { 1.0 } else { 0.72 };
+        (
+            (val * 255.0 / 100.0 * scale) as u8,
+            ((100.0 - val) * 255.0 / 100.0 * scale) as u8,
+            0,
+        )
+    };
+
+    if u >= ACTIVE_START {
+        let (r, g, b) = active_color(u);
+        return Color::Rgb(r, g, b);
+    }
+
+    // Blend 45% from bg toward fg so idle percentages stay legible on dark & light themes
+    let (ir, ig, ib) = match (colors.bg, colors.fg) {
+        (Color::Rgb(br, bg, bb), Color::Rgb(fr, fg, fb)) => (
+            (br as f32 + (fr as f32 - br as f32) * 0.45).round() as u8,
+            (bg as f32 + (fg as f32 - bg as f32) * 0.45).round() as u8,
+            (bb as f32 + (fb as f32 - bb as f32) * 0.45).round() as u8,
+        ),
+        _ => (128, 128, 128),
+    };
+
+    if u <= IDLE_CUTOFF {
+        return Color::Rgb(ir, ig, ib);
+    }
+
+    let t = (u - IDLE_CUTOFF) / (ACTIVE_START - IDLE_CUTOFF);
+    let (ar, ag, ab) = active_color(ACTIVE_START);
+    let lerp = |a: u8, b: u8| -> u8 {
+        (a as f32 + (b as f32 - a as f32) * t)
+            .round()
+            .clamp(0.0, 255.0) as u8
+    };
+
+    Color::Rgb(lerp(ir, ar), lerp(ig, ag), lerp(ib, ab))
+}
+
+fn usage_bar_color(usage: f32, colors: crate::config::UiColors) -> Color {
+    let u = usage.clamp(0.0, 100.0);
+    const IDLE_CUTOFF: f32 = 3.0;   // <= 3%: matches unfilled gauge track
+    const ACTIVE_START: f32 = 15.0; // 3%..15%: blend to green; >= 15%: green -> red
+
+    if u >= ACTIVE_START {
+        return cpu_color(u);
+    }
+
+    if u <= IDLE_CUTOFF {
+        return colors.menu_bg;
+    }
+
+    let Color::Rgb(ir, ig, ib) = colors.menu_bg else {
+        return colors.menu_bg;
+    };
+    let Color::Rgb(ar, ag, ab) = cpu_color(ACTIVE_START) else {
+        return colors.menu_bg;
+    };
+
+    let t = (u - IDLE_CUTOFF) / (ACTIVE_START - IDLE_CUTOFF);
+    let lerp = |a: u8, b: u8| -> u8 {
+        (a as f32 + (b as f32 - a as f32) * t)
+            .round()
+            .clamp(0.0, 255.0) as u8
+    };
+
+    Color::Rgb(lerp(ir, ar), lerp(ig, ag), lerp(ib, ab))
+}
+
+fn usage_bar_char(usage: f32) -> char {
+    const BARS: [char; 7] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇'];
+    let u = usage.clamp(0.0, 100.0);
+    let idx = ((u / 100.0) * 6.0).round() as usize;
+    BARS[idx.min(6)]
+}
+
 

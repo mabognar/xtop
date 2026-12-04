@@ -85,25 +85,6 @@ impl App {
             }
         };
 
-        // let (update_tx, update_rx) = mpsc::channel();
-        // thread::spawn(move || {
-        //     let current_version = env!("CARGO_PKG_VERSION");
-        //     if let Ok(resp) = ureq::get("https://api.github.com/repos/mabognar/xtop/releases/latest")
-        //         .set("User-Agent", "xtop-update-checker")
-        //         .timeout(Duration::from_secs(3))
-        //         .call()
-        //     {
-        //         if let Ok(json) = resp.into_json::<serde_json::Value>() {
-        //             if let Some(tag) = json["tag_name"].as_str() {
-        //                 let latest_version = tag.trim_start_matches('v');
-        //                 if latest_version != current_version {
-        //                     let _ = update_tx.send(latest_version.to_string());
-        //                 }
-        //             }
-        //         }
-        //     }
-        // });
-
         let (update_tx, update_rx) = mpsc::channel();
         thread::spawn(move || {
             let current_version = env!("CARGO_PKG_VERSION");
@@ -125,10 +106,6 @@ impl App {
             }
         });
 
-        // let (iface_name, iface_ip) = match get_default_interface() {
-        //     Ok(iface) => (iface.name, format!("{:?}", iface.ipv4)),
-        //     Err(_) => ("Unknown".to_string(), "Unknown".to_string()),
-        // };
         let (iface_name, iface_ip) = match get_default_interface() {
             Ok(iface) => {
                 let ip = iface
@@ -337,23 +314,6 @@ pub fn main_loop<B: Backend<Error = io::Error>>(terminal: &mut Terminal<B>,
                                     app.sort_col = 1;
                                 }
                             }
-                            // KeyCode::Char('f') => app.table_state.select_first(),
-                            // KeyCode::Char('l') => app.table_state.select_last(),
-                            // KeyCode::Up => {
-                            //     let i = match app.table_state.selected() {
-                            //         Some(i) => if i == 0 { 0 } else { i - 1 },
-                            //         None => 0,
-                            //     };
-                            //     app.table_state.select(Some(i));
-                            // }
-                            // KeyCode::Down => {
-                            //     let count = app.s.processes().len();
-                            //     let i = match app.table_state.selected() {
-                            //         Some(i) => if i >= count - 1 { count - 1 } else { i + 1 },
-                            //         None => 0,
-                            //     };
-                            //     app.table_state.select(Some(i));
-                            // }
                             KeyCode::Char('-') => {
                                 if app.update_freq > 200 {
                                     app.update_freq -= 200;
@@ -364,39 +324,6 @@ pub fn main_loop<B: Backend<Error = io::Error>>(terminal: &mut Terminal<B>,
                                     app.update_freq += 200;
                                 }
                             }
-                            // KeyCode::Char('p') => {
-                            //     if key.modifiers.contains(crossterm::event::KeyModifiers::CONTROL) {
-                            //         // move up (^p)
-                            //         let i = match app.table_state.selected() {
-                            //             Some(i) => if i == 0 { 0 } else { i - 1 },
-                            //             None => 0,
-                            //         };
-                            //         app.table_state.select(Some(i));
-                            //     } else {
-                            //         // sort by pid ('p')
-                            //         if app.sort_col == app.current_col {
-                            //             app.reverse = !app.reverse;
-                            //         }
-                            //         app.sort_col = 0;
-                            //     }
-                            // }
-                            // KeyCode::Char('n') => {
-                            //     if key.modifiers.contains(crossterm::event::KeyModifiers::CONTROL) {
-                            //         // move down (^n)
-                            //         let count = app.s.processes().len();
-                            //         let i = match app.table_state.selected() {
-                            //             Some(i) => if i >= count - 1 { count - 1 } else { i + 1 },
-                            //             None => 0,
-                            //         };
-                            //         app.table_state.select(Some(i));
-                            //     } else {
-                            //         // sort by name ('n')
-                            //         if app.sort_col == app.current_col {
-                            //             app.reverse = !app.reverse;
-                            //         }
-                            //         app.sort_col = 1;
-                            //     }
-                            // }
                             KeyCode::Char('m') => {
                                 if app.sort_col == app.current_col {
                                     app.reverse = !app.reverse;
@@ -451,22 +378,6 @@ pub fn main_loop<B: Backend<Error = io::Error>>(terminal: &mut Terminal<B>,
                                     } else if c == 'n' {
                                         app.select_next();
                                     }
-                                    // } else if c == 'p' {
-                                    //     // move up (^p)
-                                    //     let i = match app.table_state.selected() {
-                                    //         Some(i) => if i == 0 { 0 } else { i - 1 },
-                                    //         None => 0,
-                                    //     };
-                                    //     app.table_state.select(Some(i));
-                                    // } else if c == 'n' {
-                                    //     // move down (^n)
-                                    //     let count = app.s.processes().len();
-                                    //     let i = match app.table_state.selected() {
-                                    //         Some(i) => if i >= count - 1 { count - 1 } else { i + 1 },
-                                    //         None => 0,
-                                    //     };
-                                    //     app.table_state.select(Some(i));
-                                    // }
                                 }
                                 // standard typing
                                 else if !key.modifiers.intersects(crossterm::event::KeyModifiers::CONTROL | crossterm::event::KeyModifiers::ALT) {
@@ -519,21 +430,6 @@ pub fn main_loop<B: Backend<Error = io::Error>>(terminal: &mut Terminal<B>,
                             }
                             KeyCode::Up => app.select_prev(),
                             KeyCode::Down => app.select_next(),
-                            // KeyCode::Up => {
-                            //     let i = match app.table_state.selected() {
-                            //         Some(i) => if i == 0 { 0 } else { i - 1 },
-                            //         None => 0,
-                            //     };
-                            //     app.table_state.select(Some(i));
-                            // }
-                            // KeyCode::Down => {
-                            //     let count = app.s.processes().len();
-                            //     let i = match app.table_state.selected() {
-                            //         Some(i) => if i >= count - 1 { count - 1 } else { i + 1 },
-                            //         None => 0,
-                            //     };
-                            //     app.table_state.select(Some(i));
-                            // }
                             _ => {}
                         },
                     }
