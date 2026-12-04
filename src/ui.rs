@@ -709,25 +709,26 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
 
         let help_text = vec![
             key_line("", ""),
-            Line::from(Span::styled(
-                " Navigation & Processes",
-                Style::default().fg(c_fg).bold(),
-            )),
-            key_line("↑/↓, ^p/^n", "Move selection up/down"),
+            // Line::from(Span::styled(
+            //     "Processes",
+            //     Style::default().fg(c_fg).bold(),
+            // )),
+            key_line("↑/↓, ^p/^n", "Move to previous/next process"),
             key_line("f/l", "Jump to first/last process"),
             key_line("Enter", "Toggle process details"),
-            key_line("s", "Search PID or name (Esc exits)"),
             key_line("^k", "Kill selected process"),
             key_line("", ""),
-            Line::from(Span::styled(
-                " Sorting & App",
-                Style::default().fg(c_fg).bold(),
-            )),
+            // Line::from(Span::styled(
+            //     " Sorting & App",
+            //     Style::default().fg(c_fg).bold(),
+            // )),
             key_line("p", "Sort by PID (repeat reverses)"),
             key_line("n", "Sort name (repeat reverses)"),
             key_line("m", "Sort by memory (repeat reverses)"),
             key_line("c", "Sort by CPU (repeat reverses)"),
-            key_line("-/+", "Adjust refresh rate (200-3000 ms)"),
+            key_line("", ""),
+            key_line("s", "Search for name or PID"),
+            key_line("-/+", "Adjust refresh rate"),
             key_line("t", "Cycle theme"),
             key_line("u", "Open update URL"),
             key_line("?", "Toggle help"),
