@@ -147,6 +147,7 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
         f,
         left_panel[0],
         &cpu_data,
+        app.cpu_temp(),
         colors,
         c_title,
         c_menu_mut,
@@ -244,11 +245,12 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
     // Network
     ////////////////////////////////////////////////////////////////////////////////////////
 
+    let (iface_name, iface_ip) = app.current_interface();
     let mut iface_rec = 0;
     let mut iface_tra = 0;
 
     // Use the networks data stored in app state
-    if let Some(net_data) = app.networks.get(std::ffi::OsStr::new(&app.iface_name)) {
+    if let Some(net_data) = app.networks.get(std::ffi::OsStr::new(iface_name)) {
         let freq_multiplier = 1000.0 / (app.update_freq as f64);
         iface_rec = (net_data.received() as f64 * freq_multiplier) as u64;
         iface_tra = (net_data.transmitted() as f64 * freq_multiplier) as u64;
@@ -257,49 +259,64 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
     let net_rows = vec![
         Row::new(vec![
             Cell::from("Inter: "),
-            Cell::from(Line::from(app.iface_name.as_str()).right_aligned()),
+            Cell::from(Line::from(iface_name).right_aligned()),
         ]),
         Row::new(vec![
             Cell::from("IPv4: "),
-            Cell::from(Line::from(app.iface_ip.as_str()).right_aligned()),
+            Cell::from(Line::from(iface_ip).right_aligned()),
         ]),
         Row::new(vec![
             Cell::from("Rcvd: "),
-            Cell::from(Line::from(format!("{:.2} kB/s",iface_rec as f64 / 1024.0)).right_aligned()),
+            Cell::from(Line::from(format!("{:.2} kB/s", iface_rec as f64 / 1024.0)).right_aligned()),
         ]),
         Row::new(vec![
             Cell::from("Trans: "),
-            Cell::from(Line::from(format!("{:.2} kB/s",iface_tra as f64 / 1024.0)).right_aligned()),
+            Cell::from(Line::from(format!("{:.2} kB/s", iface_tra as f64 / 1024.0)).right_aligned()),
         ]),
     ];
 
-    let net_table = Table::new(
-        net_rows,
-        [Constraint::Length(7), Constraint::Fill(1)])
-        .block(Block::default().borders(Borders::ALL))
-        .column_spacing(1)
-        .block(
-            Block::default()
-                .title(Line::from(" Network ").style(Style::default().bold()))
-                .title_style(c_title)
-                .borders(Borders::ALL)
-                .border_style(c_border)
-                .border_type(BorderType::Rounded)
-                .bg(c_bg)
-                .fg(c_fg)
-                .title_bottom(
-                    Line::from(vec![
-                        Span::styled(" Update (ms):", Style::default().fg(c_menu_mut)),
-                        Span::styled(" - ", Style::default().fg(c_hot_key)),
-                        Span::styled(
-                            format!("{:.0}", app.update_freq),
-                            Style::default().fg(c_menu_mut),
-                        ),
-                        Span::styled(" + ", Style::default().fg(c_hot_key)),
-                    ])
-                        .right_aligned(),
-                )
+    let mut net_block = Block::default()
+        .title(
+            Line::from(" Network ")
+                .style(Style::default().bold())
+                .left_aligned(),
+        )
+        .title_style(c_title)
+        .borders(Borders::ALL)
+        .border_style(c_border)
+        .border_type(BorderType::Rounded)
+        .bg(c_bg)
+        .fg(c_fg)
+        .title_bottom(
+            Line::from(vec![
+                Span::styled(" Update (ms):", Style::default().fg(c_menu_mut)),
+                Span::styled(" - ", Style::default().fg(c_hot_key)),
+                Span::styled(
+                    format!("{:.0}", app.update_freq),
+                    Style::default().fg(c_menu_mut),
+                ),
+                Span::styled(" + ", Style::default().fg(c_hot_key)),
+            ])
+                .right_aligned(),
         );
+
+    if app.interfaces.len() > 1 {
+        net_block = net_block.title(
+            Line::from(vec![
+                Span::styled(" ← ", Style::default().fg(c_hot_key)),
+                Span::styled(
+                    format!("{}/{}", app.iface_idx + 1, app.interfaces.len()),
+                    Style::default().fg(c_menu_mut),
+                ),
+                Span::styled(" → ", Style::default().fg(c_hot_key)),
+            ])
+                .right_aligned(),
+        );
+    }
+
+    let net_table = Table::new(net_rows, [Constraint::Length(7), Constraint::Fill(1)])
+        .column_spacing(1)
+        .block(net_block);
 
     f.render_widget(net_table, left_panel[2]);
 
@@ -623,6 +640,7 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
             key_line("s", "Search for name or PID"),
             key_line("-/+", "Adjust refresh rate"),
             key_line("t", "Cycle theme"),
+            key_line("←/→", "Switch network interface"),
             key_line("u", "Open update URL"),
             key_line("?", "Toggle help"),
             key_line("q", "Quit xtop"),
@@ -716,6 +734,7 @@ fn render_cpu_panel(
     f: &mut Frame,
     area: Rect,
     cpus: &[f32],
+    cpu_temp: Option<f32>,
     colors: crate::config::UiColors,
     c_title: Color,
     c_menu_mut: Color,
@@ -727,8 +746,12 @@ fn render_cpu_panel(
         fifteen: 0.0,
     });
 
-    let block = Block::default()
-        .title(Line::from(" Core Information ").style(Style::default().bold()))
+    let mut block = Block::default()
+        .title(
+            Line::from(" Core Information ")
+                .style(Style::default().bold())
+                .left_aligned(),
+        )
         .title_style(c_title)
         .borders(Borders::ALL)
         .border_style(colors.accent)
@@ -745,6 +768,16 @@ fn render_cpu_panel(
         )
         .bg(colors.bg)
         .fg(colors.fg);
+
+    if let Some(temp) = cpu_temp {
+        block = block.title(
+            Line::from(Span::styled(
+                format!(" {:.0}°C ", temp),
+                Style::default().fg(temp_color(temp, colors)),
+            ))
+                .right_aligned(),
+        );
+    }
 
     let inner = block.inner(area);
     f.render_widget(block, area);
@@ -1168,4 +1201,43 @@ fn usage_bar_char(usage: f32) -> char {
     BARS[idx.min(6)]
 }
 
+fn temp_color(temp: f32, colors: crate::config::UiColors) -> Color {
+    // Thermal ramp (°C): Blue (<=35) -> Cyan (50) -> Yellow (65) -> Orange (80) -> Red (>=95)
+    let stops: [(f32, (u8, u8, u8)); 5] = if colors.is_dark {
+        [
+            (35.0, (80, 150, 255)),
+            (50.0, (60, 215, 210)),
+            (65.0, (245, 220, 65)),
+            (80.0, (255, 140, 40)),
+            (95.0, (255, 60, 60)),
+        ]
+    } else {
+        [
+            (35.0, (20, 90, 215)),
+            (50.0, (0, 140, 145)),
+            (65.0, (175, 135, 0)),
+            (80.0, (210, 90, 0)),
+            (95.0, (205, 25, 25)),
+        ]
+    };
 
+    if temp <= stops[0].0 {
+        let (r, g, b) = stops[0].1;
+        return Color::Rgb(r, g, b);
+    }
+    for w in stops.windows(2) {
+        let (t0, (r0, g0, b0)) = w[0];
+        let (t1, (r1, g1, b1)) = w[1];
+        if temp <= t1 {
+            let frac = (temp - t0) / (t1 - t0);
+            let lerp = |a: u8, b: u8| -> u8 {
+                (a as f32 + (b as f32 - a as f32) * frac)
+                    .round()
+                    .clamp(0.0, 255.0) as u8
+            };
+            return Color::Rgb(lerp(r0, r1), lerp(g0, g1), lerp(b0, b1));
+        }
+    }
+    let (r, g, b) = stops[stops.len() - 1].1;
+    Color::Rgb(r, g, b)
+}

@@ -43,29 +43,6 @@ impl Config {
         }
         Ok(())
     }
-    // write the embedded themes to ~/.config/xtop/themes if the directory is empty
-    // pub fn initialize_themes() -> std::io::Result<()> {
-    //     if let Some(theme_dir) = Self::get_theme_dir() {
-    //         // Check if the directory is empty
-    //         if fs::read_dir(&theme_dir)?.next().is_none() {
-    //             // Iterate through the embedded files
-    //             for file in BundledThemes::iter() {
-    //                 if let Some(embedded_file) = BundledThemes::get(&file) {
-    //                     let path = theme_dir.join(file.as_ref());
-    //
-    //                     // Ensure parent directories exist (in case of subfolders in themes/)
-    //                     if let Some(parent) = path.parent() {
-    //                         fs::create_dir_all(parent)?;
-    //                     }
-    //
-    //                     // Write the embedded bytes to disk
-    //                     fs::write(path, embedded_file.data)?;
-    //                 }
-    //             }
-    //         }
-    //     }
-    //     Ok(())
-    // }
 
     // get path to config file (~/.config/xtop/xtoprc)
     pub fn get_config_path() -> Option<PathBuf> {

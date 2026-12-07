@@ -4,18 +4,18 @@ use std::io;
 use std::time::{Duration, Instant};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
-use sysinfo::{Networks, Pid, ProcessRefreshKind, ProcessesToUpdate, System, Users};
+use sysinfo::{Components, Networks, Pid, ProcessRefreshKind, ProcessesToUpdate, System, Users};
 use syntect::highlighting::ThemeSet;
 use ratatui::prelude::Color;
 use crate::ui::ui;
-use netdev::get_default_interface;
+use netdev::{get_default_interface, get_interfaces};
 
 pub struct App {
     pub(crate) s: System,
     pub(crate) networks: Networks,
     pub(crate) users: Option<Users>,
-    pub(crate) iface_name: String,
-    pub(crate) iface_ip: String,
+    pub(crate) interfaces: Vec<(String, String)>,
+    pub(crate) iface_idx: usize,
     pub(crate) update_freq: u64,
     pub(crate) table_state: TableState,
     pub(crate) filter_text: String,
@@ -38,6 +38,8 @@ pub struct App {
     pub selected_pid: Option<(Pid, String)>,
     pub kill_target: Option<(Pid, String)>,
     pub(crate) visible_process_count: usize,
+    pub(crate) components: Option<Components>,
+    pub(crate) cpu_temp_indices: Vec<usize>,
 }
 
 impl App {
@@ -85,6 +87,18 @@ impl App {
             }
         };
 
+        let (components, cpu_temp_indices) = match Components::new_with_refreshed_list() {
+            Ok(comps) => {
+                let indices = find_cpu_temp_indices(&comps);
+                if indices.is_empty() {
+                    (None, Vec::new())
+                } else {
+                    (Some(comps), indices)
+                }
+            }
+            Err(_) => (None, Vec::new()),
+        };
+
         let (update_tx, update_rx) = mpsc::channel();
         thread::spawn(move || {
             let current_version = env!("CARGO_PKG_VERSION");
@@ -106,25 +120,48 @@ impl App {
             }
         });
 
-        let (iface_name, iface_ip) = match get_default_interface() {
-            Ok(iface) => {
+        let default_iface = get_default_interface().ok();
+        let default_name = default_iface.as_ref().map(|i| i.name.clone());
+
+        let mut interfaces: Vec<(String, String)> = get_interfaces()
+            .into_iter()
+            .filter(|iface| iface.is_up() && !iface.is_loopback() && !iface.ipv4.is_empty())
+            .filter_map(|iface| {
+                let ip = iface.ipv4.first()?.addr().to_string();
+                Some((iface.name, ip))
+            })
+            .collect();
+
+        interfaces.sort_by(|a, b| a.0.cmp(&b.0));
+        interfaces.dedup_by(|a, b| a.0 == b.0);
+
+        if let Some(def_name) = default_name {
+            if let Some(pos) = interfaces.iter().position(|(name, _)| name == &def_name) {
+                let def = interfaces.remove(pos);
+                interfaces.insert(0, def);
+            } else if let Some(iface) = default_iface {
                 let ip = iface
                     .ipv4
                     .first()
                     .map(|net| net.addr().to_string())
                     .unwrap_or_else(|| "None".to_string());
-                (iface.name, ip)
+                interfaces.insert(0, (iface.name, ip));
             }
-            Err(_) => ("Unknown".to_string(), "Unknown".to_string()),
-        };
+        }
+
+        if interfaces.is_empty() {
+            interfaces.push(("Unknown".to_string(), "Unknown".to_string()));
+        }
 
         Self {
             s: System::new_all().expect("Failed to initialize system info"),
             networks: Networks::new_with_refreshed_list()
                 .expect("Failed to initialize network info"),
             users: Users::new_with_refreshed_list().ok(),
-            iface_name,
-            iface_ip,
+            // iface_name,
+            // iface_ip,
+            interfaces,
+            iface_idx: 0,
             update_freq: 1000,
             table_state,
             filter_text: String::new(),
@@ -147,6 +184,8 @@ impl App {
             selected_pid: None,
             kill_target: None,
             visible_process_count: 0,
+            components,
+            cpu_temp_indices,
         }
     }
 
@@ -208,6 +247,52 @@ impl App {
             self.table_state.select(Some(self.visible_process_count - 1));
         }
     }
+
+    pub fn current_interface(&self) -> (&str, &str) {
+        self.interfaces
+            .get(self.iface_idx)
+            .map(|(name, ip)| (name.as_str(), ip.as_str()))
+            .unwrap_or(("Unknown", "Unknown"))
+    }
+
+    fn next_interface(&mut self) {
+        if self.interfaces.len() > 1 {
+            self.iface_idx = (self.iface_idx + 1) % self.interfaces.len();
+        }
+    }
+
+    fn prev_interface(&mut self) {
+        if self.interfaces.len() > 1 {
+            self.iface_idx = if self.iface_idx == 0 {
+                self.interfaces.len() - 1
+            } else {
+                self.iface_idx - 1
+            };
+        }
+    }
+
+    pub fn refresh_cpu_temp(&mut self) {
+        if let Some(ref mut comps) = self.components {
+            for &idx in &self.cpu_temp_indices {
+                if let Some(comp) = comps.get_mut(idx) {
+                    comp.refresh();
+                }
+            }
+        }
+    }
+
+    pub fn cpu_temp(&self) -> Option<f32> {
+        let comps = self.components.as_ref()?;
+        let mut sum = 0.0f32;
+        let mut count = 0usize;
+        for &idx in &self.cpu_temp_indices {
+            if let Some(t) = comps.get(idx).and_then(|c| valid_temp(c.temperature())) {
+                sum += t;
+                count += 1;
+            }
+        }
+        (count > 0).then(|| sum / count as f32)
+    }
 }
 
 
@@ -236,7 +321,8 @@ pub fn main_loop<B: Backend<Error = io::Error>>(terminal: &mut Terminal<B>,
                     .with_memory()
                     .without_tasks(),
             );
-            app.networks.refresh(false); // false = don't re-enumerate all interfaces every tick
+            app.networks.refresh(false);
+            app.refresh_cpu_temp();
             last_refresh = Instant::now();
         }
 
@@ -294,6 +380,8 @@ pub fn main_loop<B: Backend<Error = io::Error>>(terminal: &mut Terminal<B>,
                             KeyCode::Char('l') => app.select_last(),
                             KeyCode::Up => app.select_prev(),
                             KeyCode::Down => app.select_next(),
+                            KeyCode::Left => app.prev_interface(),
+                            KeyCode::Right => app.next_interface(),
                             KeyCode::Char('p') => {
                                 if key.modifiers.contains(event::KeyModifiers::CONTROL) {
                                     app.select_prev();
@@ -439,4 +527,56 @@ pub fn main_loop<B: Backend<Error = io::Error>>(terminal: &mut Terminal<B>,
     }
 }
 
+fn valid_temp(temp: Option<f32>) -> Option<f32> {
+    temp.filter(|&t| t.is_finite() && t > 0.0 && t < 150.0)
+}
 
+fn find_cpu_temp_indices(comps: &Components) -> Vec<usize> {
+    let mut apple_cluster = Vec::new();
+    let mut apple_tdie = Vec::new();
+    let mut per_core = Vec::new();
+    let mut fallback = None;
+
+    for (idx, comp) in comps.iter().enumerate() {
+        if valid_temp(comp.temperature()).is_none() {
+            continue;
+        }
+        let label = comp.label().to_lowercase();
+
+        // Dedicated overall CPU package sensor -> use immediately
+        if label.contains("package id")
+            || label.contains("tctl")
+            || (label.contains("tdie") && !label.contains("pmu"))
+            || label.contains("peci cpu")
+            || label.contains("cpu proximity")
+            || label.contains("x86_pkg_temp")
+            || label.contains("cpu_thermal")
+            || label.contains("cpu-thermal")
+        {
+            return vec![idx];
+        }
+
+        // Fallbacks when only per-die or per-core sensors exist
+        if !label.contains("gpu") {
+            if label.contains("eacc") || label.contains("pacc") {
+                apple_cluster.push(idx);
+            } else if label.contains("pmu tdie") {
+                apple_tdie.push(idx);
+            } else if label.contains("core ") {
+                per_core.push(idx);
+            } else if label.contains("cpu") && !label.contains("fan") {
+                fallback.get_or_insert(idx);
+            }
+        }
+    }
+
+    if !apple_cluster.is_empty() {
+        apple_cluster
+    } else if !apple_tdie.is_empty() {
+        apple_tdie
+    } else if !per_core.is_empty() {
+        per_core
+    } else {
+        fallback.into_iter().collect()
+    }
+}
