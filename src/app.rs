@@ -51,7 +51,7 @@ impl App {
         let mut table_state = TableState::default();
         table_state.select(Some(0)); // Start with first row selected
 
-        let mut theme_set = syntect::highlighting::ThemeSet::load_defaults();
+        let mut theme_set = ThemeSet::load_defaults();
 
         if let Some(theme_dir) = crate::config::Config::get_theme_dir() {
             let _ = theme_set.add_from_folder(&theme_dir);
@@ -273,7 +273,7 @@ pub fn main_loop<B: Backend<Error = io::Error>>(terminal: &mut Terminal<B>,
                         continue;
                     }
                     if matches!(key.code, KeyCode::Char('k') | KeyCode::Char('K'))
-                        && key.modifiers.contains(crossterm::event::KeyModifiers::CONTROL)
+                        && key.modifiers.contains(event::KeyModifiers::CONTROL)
                     {
                         if let Some(target) = app.selected_pid.clone() {
                             app.kill_target = Some(target);
@@ -295,7 +295,7 @@ pub fn main_loop<B: Backend<Error = io::Error>>(terminal: &mut Terminal<B>,
                             KeyCode::Up => app.select_prev(),
                             KeyCode::Down => app.select_next(),
                             KeyCode::Char('p') => {
-                                if key.modifiers.contains(crossterm::event::KeyModifiers::CONTROL) {
+                                if key.modifiers.contains(event::KeyModifiers::CONTROL) {
                                     app.select_prev();
                                 } else {
                                     if app.sort_col == app.current_col {
@@ -305,7 +305,7 @@ pub fn main_loop<B: Backend<Error = io::Error>>(terminal: &mut Terminal<B>,
                                 }
                             }
                             KeyCode::Char('n') => {
-                                if key.modifiers.contains(crossterm::event::KeyModifiers::CONTROL) {
+                                if key.modifiers.contains(event::KeyModifiers::CONTROL) {
                                     app.select_next();
                                 } else {
                                     if app.sort_col == app.current_col {
@@ -368,7 +368,7 @@ pub fn main_loop<B: Backend<Error = io::Error>>(terminal: &mut Terminal<B>,
                             }
                             KeyCode::Char(c) => {
                                 // Handle Ctrl shortcuts
-                                if key.modifiers.contains(crossterm::event::KeyModifiers::CONTROL) {
+                                if key.modifiers.contains(event::KeyModifiers::CONTROL) {
                                     if c == 'b' && app.cursor_position > 0 {
                                         app.cursor_position -= 1;
                                     } else if c == 'f' && app.cursor_position < app.filter_text.chars().count() {
@@ -380,7 +380,7 @@ pub fn main_loop<B: Backend<Error = io::Error>>(terminal: &mut Terminal<B>,
                                     }
                                 }
                                 // standard typing
-                                else if !key.modifiers.intersects(crossterm::event::KeyModifiers::CONTROL | crossterm::event::KeyModifiers::ALT) {
+                                else if !key.modifiers.intersects(event::KeyModifiers::CONTROL | event::KeyModifiers::ALT) {
                                     let mut chars: Vec<char> = app.filter_text.chars().collect();
                                     chars.insert(app.cursor_position, c);
                                     app.filter_text = chars.into_iter().collect();

@@ -140,7 +140,7 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
         .cpus()
         .iter()
         .map(|cpu| cpu.usage())
-        // .cycle().take(16) // temporary cpu stress test
+        // .cycle().take(32) // temporary cpu stress test
         .collect();
 
     render_cpu_panel(
