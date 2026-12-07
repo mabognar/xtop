@@ -769,11 +769,21 @@ fn render_cpu_panel(
         .bg(colors.bg)
         .fg(colors.fg);
 
+    // if let Some(temp) = cpu_temp {
+    //     block = block.title(
+    //         Line::from(Span::styled(
+    //             format!(" {:.0}°C ", temp),
+    //             Style::default().fg(temp_color(temp, colors)),
+    //         ))
+    //             .right_aligned(),
+    //     );
+    // }
+
     if let Some(temp) = cpu_temp {
         block = block.title(
             Line::from(Span::styled(
                 format!(" {:.0}°C ", temp),
-                Style::default().fg(temp_color(temp, colors)),
+                Style::default().fg(colors.accent),
             ))
                 .right_aligned(),
         );
@@ -1201,43 +1211,43 @@ fn usage_bar_char(usage: f32) -> char {
     BARS[idx.min(6)]
 }
 
-fn temp_color(temp: f32, colors: crate::config::UiColors) -> Color {
-    // Thermal ramp (°C): Blue (<=35) -> Cyan (50) -> Yellow (65) -> Orange (80) -> Red (>=95)
-    let stops: [(f32, (u8, u8, u8)); 5] = if colors.is_dark {
-        [
-            (35.0, (80, 150, 255)),
-            (50.0, (60, 215, 210)),
-            (65.0, (245, 220, 65)),
-            (80.0, (255, 140, 40)),
-            (95.0, (255, 60, 60)),
-        ]
-    } else {
-        [
-            (35.0, (20, 90, 215)),
-            (50.0, (0, 140, 145)),
-            (65.0, (175, 135, 0)),
-            (80.0, (210, 90, 0)),
-            (95.0, (205, 25, 25)),
-        ]
-    };
-
-    if temp <= stops[0].0 {
-        let (r, g, b) = stops[0].1;
-        return Color::Rgb(r, g, b);
-    }
-    for w in stops.windows(2) {
-        let (t0, (r0, g0, b0)) = w[0];
-        let (t1, (r1, g1, b1)) = w[1];
-        if temp <= t1 {
-            let frac = (temp - t0) / (t1 - t0);
-            let lerp = |a: u8, b: u8| -> u8 {
-                (a as f32 + (b as f32 - a as f32) * frac)
-                    .round()
-                    .clamp(0.0, 255.0) as u8
-            };
-            return Color::Rgb(lerp(r0, r1), lerp(g0, g1), lerp(b0, b1));
-        }
-    }
-    let (r, g, b) = stops[stops.len() - 1].1;
-    Color::Rgb(r, g, b)
-}
+// fn temp_color(temp: f32, colors: crate::config::UiColors) -> Color {
+//     // Thermal ramp (°C): Blue (<=35) -> Cyan (50) -> Yellow (65) -> Orange (80) -> Red (>=95)
+//     let stops: [(f32, (u8, u8, u8)); 5] = if colors.is_dark {
+//         [
+//             (35.0, (80, 150, 255)),
+//             (50.0, (60, 215, 210)),
+//             (65.0, (245, 220, 65)),
+//             (80.0, (255, 140, 40)),
+//             (95.0, (255, 60, 60)),
+//         ]
+//     } else {
+//         [
+//             (35.0, (20, 90, 215)),
+//             (50.0, (0, 140, 145)),
+//             (65.0, (175, 135, 0)),
+//             (80.0, (210, 90, 0)),
+//             (95.0, (205, 25, 25)),
+//         ]
+//     };
+//
+//     if temp <= stops[0].0 {
+//         let (r, g, b) = stops[0].1;
+//         return Color::Rgb(r, g, b);
+//     }
+//     for w in stops.windows(2) {
+//         let (t0, (r0, g0, b0)) = w[0];
+//         let (t1, (r1, g1, b1)) = w[1];
+//         if temp <= t1 {
+//             let frac = (temp - t0) / (t1 - t0);
+//             let lerp = |a: u8, b: u8| -> u8 {
+//                 (a as f32 + (b as f32 - a as f32) * frac)
+//                     .round()
+//                     .clamp(0.0, 255.0) as u8
+//             };
+//             return Color::Rgb(lerp(r0, r1), lerp(g0, g1), lerp(b0, b1));
+//         }
+//     }
+//     let (r, g, b) = stops[stops.len() - 1].1;
+//     Color::Rgb(r, g, b)
+// }
