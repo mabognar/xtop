@@ -1,10 +1,7 @@
 # xtop
-System monitor for the terminal. Fast, informative, and easy to use. Sorting of processes by id, name, cpu usage, and memory usage. Kill process. 
-Search/filter by process name or id. Theme support, update notifications. 
-Works in Linux, macOS, Windows, and BSD.
-<img width="955" height="650" alt="Screenshot 2026-12-07 at 9 08 57 AM" src="https://github.com/user-attachments/assets/13b13741-e9a8-4a45-9398-d531fb23b9e5" />
-<img width="955" height="650" alt="Screenshot 2026-12-07 at 9 10 36 AM" src="https://github.com/user-attachments/assets/fbfa5182-27f5-4fcf-b1db-397653ab2b62" />
-<img width="955" height="650" alt="Screenshot 2026-12-07 at 9 09 55 AM" src="https://github.com/user-attachments/assets/6a899469-bda2-4e4b-8979-280ee88f96aa" />
+System monitor for the terminal. Sort processes by id, name, cpu usage, and memory usage. Kill processes. Search/filter by process name or id. Theme support, network switching, update notifications. Works in Linux, macOS, Windows, and BSD.
+<img width="854" height="635" alt="Screenshot 2026-12-07 at 10 49 22 AM" src="https://github.com/user-attachments/assets/d1668b1c-6b27-474a-8516-e30044d2d9e7" />
+<img width="854" height="635" alt="Screenshot 2026-12-07 at 10 49 53 AM" src="https://github.com/user-attachments/assets/7e9db16e-4023-4da8-8686-9a71c458f66f" />
 
 ## Download
 For macOS and Linux (.deb) binaries, go to
