@@ -74,15 +74,10 @@ brew update && brew upgrade xtop
 
    ```bash
    brew --version
-   ```
-
-### Install `xtop` via Homebrew
-
-   ```bash
    brew install mabognar/tap/xtop
    xtop
    ```
-   
+ 
 
 ## Download Binaries
 For macOS and Linux (.deb) binaries, go to
