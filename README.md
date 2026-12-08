@@ -70,7 +70,7 @@ brew update && brew upgrade xtop
    *(If you use `zsh` on Linux or WSL 2, replace `~/.bashrc` with `~/.zshrc`.)*
 
 
-4. **Verify Homebrew installation:**
+4. **Verify Homebrew and install `xtop`:**
 
    ```bash
    brew --version
