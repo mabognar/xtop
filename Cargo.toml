@@ -1,11 +1,11 @@
 [package]
 name = "xtop"
-version = "0.4.5"
+version = "0.4.6"
 edition = "2021"
 license = "MIT"
 keywords = ["system", "monitor", "information"]
 categories = ["command-line-utilities"]
-description = "Terminal system monitor. Informative and easy to use."
+description = "Terminal system monitor. Informative, easy-to-use."
 readme = true
 documentation = "https://docs.rs/xtop"
 repository = "https://github.com/mabognar/xtop"
@@ -19,7 +19,7 @@ rust-embed = "8.14"
 dirs = "7.0.0"
 syntect = "5.3.0"
 ureq = { version = "3.6.0", features = ["json"] }
-serde_json = "1.0.154"
+serde_json = "1.0.157"
 webbrowser = "1.2.8"
 
 [package.metadata.deb]
@@ -28,7 +28,7 @@ copyright = "2026, Matthew Bognar"
 license-file = ["LICENSE", "4"]
 depends = "$auto"
 extended-description = """
-Terminal system monitor. Informative and easy to use.
+Terminal system monitor. Informative, easy-to-use.
 """
 section = "utility"
 priority = "optional"

@@ -641,7 +641,15 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
             key_line("-/+", "Adjust refresh rate"),
             key_line("t", "Cycle theme"),
             key_line("←/→", "Switch network interface"),
-            key_line("u", "Open update URL"),
+            // key_line("u", "Open update URL"),
+            key_line(
+                "u",
+                if app.is_homebrew() {
+                    "Upgrade via Homebrew"
+                } else {
+                    "Open update URL"
+                },
+            ),
             key_line("?", "Toggle help"),
             key_line("q", "Quit xtop"),
             Line::from(""),
