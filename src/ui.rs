@@ -657,10 +657,6 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
                 "  https://github.com/mabognar",
                 Style::default().fg(c_menu_mut),
             )),
-            Line::from(Span::styled(
-                "  https://crates.io/crates/xtop",
-                Style::default().fg(c_menu_mut),
-            )),
         ];
 
         let area = centered_rect(f.area(), 58, (help_text.len() as u16) + 2);
