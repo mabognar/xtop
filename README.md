@@ -3,13 +3,14 @@ System monitor for the terminal. Sort processes by id, name, cpu usage, and memo
 <img width="854" height="635" alt="Screenshot 2026-12-07 at 10 49 22 AM" src="https://github.com/user-attachments/assets/d1668b1c-6b27-474a-8516-e30044d2d9e7" />
 <img width="854" height="635" alt="Screenshot 2026-12-07 at 10 49 53 AM" src="https://github.com/user-attachments/assets/7e9db16e-4023-4da8-8686-9a71c458f66f" />
 
+# Installation Options
 
-## Download Binaries
+## 1. Download Binaries
 For macOS and Linux (.deb, .rpm) binaries, go to
 <pre><code><a href="https://github.com/mabognar/xtop/releases/latest">https://github.com/mabognar/xtop/releases/latest</a></code></pre>
 
 
-## Install with Homebrew (macOS, Linux, and WSL 2)
+## 2. Install with Homebrew (macOS, Linux, and WSL 2)
 
 If you already have Homebrew installed, run:
 
@@ -84,7 +85,7 @@ brew update && brew upgrade xtop
    ```
  
 
-## Build from Source
+## 3. Build from Source
 If you have Rust/Cargo installed, 
 ```bash
 cargo install xtop
