@@ -6,9 +6,7 @@ System monitor for the terminal. Sort processes by id, name, cpu usage, and memo
 
 ## Download Binaries
 For macOS and Linux (.deb, .rpm) binaries, go to
-````
-https://github.com/mabognar/xtop/releases/latest
-````
+<pre><code><a href="https://github.com/mabognar/xtop/releases/latest">https://github.com/mabognar/xtop/releases/latest</a></code></pre>
 
 
 ## Install with Homebrew (macOS, Linux, and WSL 2)
