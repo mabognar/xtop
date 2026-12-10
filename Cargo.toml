@@ -32,3 +32,20 @@ Terminal system monitor. Informative, easy-to-use.
 """
 section = "utility"
 priority = "optional"
+
+[package.metadata.rpm]
+package = "xtop"
+
+[package.metadata.rpm.cargo]
+buildflags = []
+
+[package.metadata.rpm.files]
+"usr/local/bin/xtop" = { source = "target/release/xtop", mode = "755" }
+
+[package.metadata.generate-rpm]
+auto-req = "no"
+assets = [
+    { source = "target/release/xtop", dest = "/usr/bin/xtop", mode = "0755" },
+]
+
+
