@@ -1,5 +1,6 @@
 # xtop
 Terminal system monitor built for user efficiency. Lightweight Rust binary, clean uncluttered layout, adaptive multi-core view, consistent behavior across platforms. Includes network switching, update notifications. Works in Linux, macOS, WSL 2, and BSD.
+
 <img width="740" height="588" alt="t-rec_3" src="https://github.com/user-attachments/assets/8bbcd371-abc7-46cb-b27a-3fb75a9571d7" />
 
 # Installation Options
