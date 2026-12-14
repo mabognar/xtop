@@ -1,9 +1,6 @@
 # xtop
-Terminal system monitor built for user efficiency. Lightweight Rust binary, clean uncluttered layout, adaptive multi-core view, consistent behavior across platforms.
-<img width="854" height="635" alt="Screenshot 2026-12-07 at 10 49 22 AM" src="https://github.com/user-attachments/assets/d1668b1c-6b27-474a-8516-e30044d2d9e7" />
-<img width="854" height="635" alt="Screenshot 2026-12-07 at 10 49 53 AM" src="https://github.com/user-attachments/assets/7e9db16e-4023-4da8-8686-9a71c458f66f" />
-
-[//]: # (Sort processes by id, name, cpu usage, and memory usage. Kill processes. Search/filter by process name or id. Theme support, network switching, update notifications. Works in Linux, macOS, Windows, and BSD.)
+Terminal system monitor built for user efficiency. Lightweight Rust binary, clean uncluttered layout, adaptive multi-core view, consistent behavior across platforms. Includes network switching, update notifications. Works in Linux, macOS, WSL 2, and BSD.
+<img width="740" height="588" alt="t-rec_3" src="https://github.com/user-attachments/assets/8bbcd371-abc7-46cb-b27a-3fb75a9571d7" />
 
 # Installation Options
 
