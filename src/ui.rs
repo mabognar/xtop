@@ -773,16 +773,6 @@ fn render_cpu_panel(
         .bg(colors.bg)
         .fg(colors.fg);
 
-    // if let Some(temp) = cpu_temp {
-    //     block = block.title(
-    //         Line::from(Span::styled(
-    //             format!(" {:.0}°C ", temp),
-    //             Style::default().fg(temp_color(temp, colors)),
-    //         ))
-    //             .right_aligned(),
-    //     );
-    // }
-
     if let Some(temp) = cpu_temp {
         block = block.title(
             Line::from(Span::styled(
