@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use ratatui::style::Color;
 use syntect::highlighting::Theme;
 
-// Embed the top-level "themes" directory into the binary
+// embed "themes" directory into the binary
 #[derive(RustEmbed)]
 #[folder = "themes/"]
 pub struct BundledThemes;

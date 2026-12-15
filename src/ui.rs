@@ -306,7 +306,7 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
                 Span::styled(" ← ", Style::default().fg(c_hot_key)),
                 Span::styled(
                     format!("{}/{}", app.iface_idx + 1, app.interfaces.len()),
-                    Style::default().fg(c_menu_mut),
+                    Style::default().fg(c_fg),
                 ),
                 Span::styled(" → ", Style::default().fg(c_hot_key)),
             ])
@@ -372,7 +372,10 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
             Row::new(vec![
                 Cell::from(Line::from(p.pid().to_string()).right_aligned()),
                 Cell::from(p.name().to_string_lossy().to_string()),
-                Cell::from(Line::from(format!("{:.1} MB", p.memory() as f64 / 1_048_576.0)).right_aligned()),
+                Cell::from(
+                    Line::from(format!("{:.1} MB", p.memory() as f64 / 1_048_576.0))
+                        .right_aligned(),
+                ),
                 Cell::from(Line::from(format!("{:.1}%", p.cpu_usage())).right_aligned()),
             ])
         })
@@ -382,6 +385,30 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
     let srow = match app.table_state.selected() {
         Some(i) if nrows > 0 => i + 1,
         _ => 0,
+    };
+
+    let header_cell = |col: u8, key: &'static str, rest: &'static str, right_align: bool| {
+        let is_sorted = app.sort_col == col;
+        // pid, memory, and cpu default to descending; name defaults to ascending
+        let is_descending = if col == 1 { app.reverse } else { !app.reverse };
+        let arrow = if is_descending { "↓" } else { "↑" };
+
+        let mut spans = vec![
+            Span::styled(key, Style::default().fg(c_hot_key).bold()),
+            Span::styled(rest, Style::default().fg(c_menu).bold()),
+        ];
+        if is_sorted {
+            spans.push(Span::styled(
+                format!(" {}", arrow),
+                Style::default().fg(c_menu),
+            ));
+        }
+
+        let mut line = Line::from(spans);
+        if right_align {
+            line = line.right_aligned();
+        }
+        Cell::from(line)
     };
 
     let proc_table = Table::new(
@@ -394,30 +421,10 @@ pub fn ui(f: &mut Frame, app: &mut crate::App) {
         ],
     )
         .header(Row::new(vec![
-            Line::from(vec![
-                Span::styled("p", Style::default().fg(c_hot_key)),
-                Span::styled("id", Style::default().fg(c_menu)),
-            ])
-                .right_aligned()
-                .style(Style::default().bold()),
-            Line::from(vec![
-                Span::styled("n", Style::default().fg(c_hot_key)),
-                Span::styled("ame", Style::default().fg(c_menu)),
-            ])
-                .left_aligned()
-                .style(Style::default().bold()),
-            Line::from(vec![
-                Span::styled("m", Style::default().fg(c_hot_key)),
-                Span::styled("emory", Style::default().fg(c_menu)),
-            ])
-                .right_aligned()
-                .style(Style::default().bold()),
-            Line::from(vec![
-                Span::styled("c", Style::default().fg(c_hot_key)),
-                Span::styled("pu", Style::default().fg(c_menu)),
-            ])
-                .right_aligned()
-                .style(Style::default().bold()),
+            header_cell(0, "p", "id", true),
+            header_cell(1, "n", "ame", false),
+            header_cell(2, "m", "emory", true),
+            header_cell(3, "c", "pu", true),
         ]))
         .row_highlight_style(Style::default().bg(c_row_highlight))
         .block(

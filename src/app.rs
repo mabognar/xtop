@@ -122,9 +122,11 @@ impl App {
         } else {
             // fallback if parsing fails
             crate::config::UiColors {
-                bg: Color::Rgb(0,0,0), fg: Color::Rgb(255,255,255),
-                menu_bg: Color::Rgb(40,40,40), selected_bg: Color::Rgb(60,60,60),
-                accent: Color::Rgb(100,200,255),
+                bg: Color::Rgb(0, 0, 0),
+                fg: Color::Rgb(255, 255, 255),
+                menu_bg: Color::Rgb(40, 40, 40),
+                selected_bg: Color::Rgb(60, 60, 60),
+                accent: Color::Rgb(100, 200, 255),
                 title: Color::Rgb(200, 200, 100),
                 is_dark: true,
             }
